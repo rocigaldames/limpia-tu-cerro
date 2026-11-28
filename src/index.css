@@ -2117,3 +2117,25 @@
   color: #869a92;
   font-size: 9px;
 }
+.direction-pad button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.retry-game-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 14px;
+  color: white;
+  border: 0;
+  border-radius: 12px;
+  background: #3b9c61;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #267849;
+}
+
+.retry-game-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #267849;
+}
