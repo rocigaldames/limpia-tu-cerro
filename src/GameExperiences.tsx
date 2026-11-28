@@ -628,7 +628,7 @@ const questions = [
   { question: '¿Por qué se le dice “Plan” al centro de Valparaíso?', options: ['Porque sus calles forman un plano perfecto', 'Por el antiguo Plan de Navegación del puerto', 'Por el plan de reconstrucción posterior al terremoto de 1960', 'Porque fue diseñado por urbanistas franceses'], correct: 2 },
   { question: '¿Con qué fuente de agua se abastece Valparaíso?', options: ['Río Aconcagua', 'Río Maipo', 'Lago Peñuelas únicamente', 'Río Mapocho'], correct: 0 },
   { question: '¿Cuál es el ascensor funcional más antiguo?', options: ['Ascensor Artillería, inaugurado en 1920', 'Ascensor Polanco, inaugurado en 1850', 'Ascensor Barón, inaugurado en 1940', 'Ascensor Concepción, inaugurado en 1883'], correct: 3 },
-  { question: 'Tengo cuatro patas, vivo en el bosque y soy el más pequeño de los ciervos en extinción. ¿Quién soy?', options: ['Pudú', 'Huemul', 'Zorro culpeo', 'Guanaco'], correct: 1 },
+  { question: 'Tengo cuatro patas, vivo en el bosque y soy el más pequeño de los ciervos en extinción. ¿Quién soy?', options: ['Pudú', 'Huemul', 'Zorro culpeo', 'Guanaco'], correct: 0 },
 ]
 
 function TriviaGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
