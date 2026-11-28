@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import GameExperience, { type GameId } from './GameExperiences'
+import valparaisoMap from './valparaiso-recycling-map.png'
 
 type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
 type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings'
@@ -384,7 +385,7 @@ function FeaturePanel({
             <strong>Valparaíso limpio</strong>
             <div className="map-profile-summary"><span className="profile-avatar">M</span><span><strong>Matias</strong><small>3 puntos visitados · Nivel 1</small></span><b>7 días</b></div>
             <div className={`profile-map-card ${mapZoomed ? 'zoomed' : ''}`}>
-              <img alt="Mapa de puntos limpios y centros de reciclaje de Valparaíso" src="/valparaiso-recycling-map.png" />
+              <img alt="Mapa de puntos limpios y centros de reciclaje de Valparaíso" src={valparaisoMap} />
               <span className="green-map-pin green-pin-one"><i /></span>
               <span className="green-map-pin green-pin-two"><i /></span>
               <span className="green-map-pin green-pin-three"><i /></span>
