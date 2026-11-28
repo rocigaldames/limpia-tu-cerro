@@ -2014,3 +2014,106 @@
     transition-duration: .01ms !important;
   }
 }
+
+.custom-valpo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 0.35s ease;
+  transform-origin: center center;
+}
+
+.profile-map-card.zoomed .custom-valpo-svg {
+  transform: scale(1.45);
+}
+
+.svg-map-pin {
+  transition: transform 0.2s ease;
+}
+
+.selected-point-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d7e9df;
+  border-radius: 14px;
+  background: #f5fbf7;
+}
+
+.selected-point-card strong {
+  display: block;
+  color: #1c4d3e;
+  font-size: 12px;
+}
+
+.selected-point-card small {
+  display: block;
+  color: #6b857b;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.selected-point-card p {
+  margin: 3px 0 0 !important;
+  color: #3a8b5c !important;
+  font-size: 9px !important;
+  font-weight: 800 !important;
+}
+
+.visit-btn,
+.visited-btn {
+  flex: none;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.visit-btn {
+  color: white;
+  background: #38985e;
+  box-shadow: 0 3px 0 #267345;
+}
+
+.visited-btn {
+  color: #388859;
+  background: #e1f2e7;
+  cursor: default;
+}
+
+.place-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #4d6a60;
+  font-size: 10px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.place-row.active {
+  border-color: #cde3d6;
+  background: #f3faf6;
+}
+
+.place-row i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.place-row b {
+  margin-left: auto;
+  color: #869a92;
+  font-size: 9px;
+}

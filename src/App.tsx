@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import GameExperience, { type GameId } from './GameExperiences'
-import valparaisoMap from './valparaiso-recycling-map.png'
+import ValparaisoMap from './ValparaisoMap'
 
 type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
 type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings'
@@ -380,19 +380,10 @@ function FeaturePanel({
           </>
         )}
         {view === 'map' && (
-          <>
+           <>
             <span className="panel-eyebrow">Mapa</span>
             <strong>Valparaíso limpio</strong>
-            <div className="map-profile-summary"><span className="profile-avatar">M</span><span><strong>Matias</strong><small>3 puntos visitados · Nivel 1</small></span><b>7 días</b></div>
-            <div className={`profile-map-card ${mapZoomed ? 'zoomed' : ''}`}>
-              <img alt="Mapa de puntos limpios y centros de reciclaje de Valparaíso" src={valparaisoMap} />
-              <span className="green-map-pin green-pin-one"><i /></span>
-              <span className="green-map-pin green-pin-two"><i /></span>
-              <span className="green-map-pin green-pin-three"><i /></span>
-              <div className="map-controls"><button aria-label="Acercar mapa" onClick={() => setMapZoomed(true)} type="button">+</button><button aria-label="Alejar mapa" onClick={() => setMapZoomed(false)} type="button">−</button></div>
-            </div>
-            <div className="map-legend"><span><i className="legend-clean" />Punto limpio</span><span><i className="legend-recycle" />Centro de reciclaje</span><span><i className="legend-visited" />Visitado</span></div>
-            <div className="place-list"><span><i />Punto limpio Plásticos PET <b>Abierto</b></span><span><i />Centro de reciclaje Placilla <b>2 km</b></span></div>
+            <ValparaisoMap onVisitPoint={() => setLeaves((value) => value + 15)} />
           </>
         )}
         {view === 'news' && (
