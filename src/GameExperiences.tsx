@@ -7,9 +7,6 @@ type GameProps = {
   game: GameId
   onBack: () => void
   onWin: () => void
-  readArticles?: NewsArticle[]
-  selectedArticleId?: string | null
-  onSelectArticle?: (id: string) => void
 }
 
 const foxPhoto =
@@ -18,18 +15,20 @@ const foxPhoto =
 function GameFrame({
   title,
   subtitle,
+  eyebrow = 'Minijuego',
   children,
   onBack,
 }: {
   title: string
   subtitle: string
+  eyebrow?: string
   children: ReactNode
   onBack: () => void
 }) {
   return (
     <section className="game-experience" aria-live="polite">
       <button className="game-back" onClick={onBack} type="button">←</button>
-      <span className="panel-eyebrow">Minijuego</span>
+      <span className="panel-eyebrow">{eyebrow}</span>
       <strong>{title}</strong>
       <p>{subtitle}</p>
       {children}
@@ -143,7 +142,7 @@ type FloatingPopup = {
   isCombo: boolean
 }
 
-function MatchGame({ onBack, onWin }: Pick<GameProps, 'onBack' | 'onWin'>) {
+function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [board, setBoard] = useState<MatchShape[]>(() => createCleanBoard())
   const [selected, setSelected] = useState<number | null>(null)
   const [message, setMessage] = useState('Desliza o toca dos residuos vecinos para juntar 3 iguales.')
@@ -500,7 +499,7 @@ const animalPhotos = [
   { id: 'pudu', name: 'Ciervo del bosque', image: 'https://images.unsplash.com/photo-1544028895-15df7c485276?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=1080', credit: 'Mariana Proença' },
 ]
 
-function PuzzleGame({ onBack, onWin }: Pick<GameProps, 'onBack' | 'onWin'>) {
+function PuzzleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [animal, setAnimal] = useState<(typeof animalPhotos)[number] | null>(null)
   const [pieces, setPieces] = useState([1, 0, 2, 3, 4, 5, 7, 6, 8, 9, 11, 10])
   const [selected, setSelected] = useState<number | null>(null)
@@ -573,7 +572,7 @@ const recycleObjects = [
   { name: 'Caja de cartón', material: 'paper', explanation: 'Aplana el cartón y llévalo al contenedor azul.' },
 ]
 
-function RecycleGame({ onBack, onWin }: Pick<GameProps, 'onBack' | 'onWin'>) {
+function RecycleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [index, setIndex] = useState(0)
   const [message, setMessage] = useState('Selecciona el contenedor correcto.')
   const [won, setWon] = useState(false)
@@ -624,50 +623,29 @@ function RecycleGame({ onBack, onWin }: Pick<GameProps, 'onBack' | 'onWin'>) {
   )
 }
 
-function TriviaGame({
-  onBack,
-  onWin,
-  readArticles = [],
-  selectedArticleId = null,
-  onSelectArticle,
-}: Omit<GameProps, 'game'>) {
-  const activeArticle =
-    readArticles.find((article) => article.id === selectedArticleId) ??
-    readArticles.at(-1) ??
-    null
-
-  const activeQuestions = activeArticle ? activeArticle.questions : defaultTriviaQuestions
-
+/* Minijuego independiente: Trivia verde (en la pestaña Juegos) */
+function TriviaGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [question, setQuestion] = useState(0)
   const [message, setMessage] = useState('Elige una respuesta.')
   const [won, setWon] = useState(false)
   const [wrongOption, setWrongOption] = useState<number | null>(null)
   const [correctOption, setCorrectOption] = useState<number | null>(null)
 
-  // Reiniciar progreso si el usuario cambia de noticia leída
-  useEffect(() => {
-    setQuestion(0)
-    setWon(false)
-    setWrongOption(null)
-    setCorrectOption(null)
-    setMessage('Elige una respuesta.')
-  }, [activeArticle?.id])
-
   const answer = (option: number) => {
     if (won || correctOption !== null) return
-    if (option !== activeQuestions[question].correct) {
+    if (option !== defaultTriviaQuestions[question].correct) {
       setWrongOption(option)
       window.setTimeout(() => setWrongOption(null), 380)
-      setMessage('Esa no es la respuesta. Revisa la noticia o intenta otra vez.')
+      setMessage('Esa no es la respuesta. Revisa las opciones e intenta otra vez.')
       return
     }
 
     setCorrectOption(option)
-    if (question === activeQuestions.length - 1) {
+    if (question === defaultTriviaQuestions.length - 1) {
       window.setTimeout(() => {
         setCorrectOption(null)
         setWon(true)
-        setMessage('¡Excelente! Demostraste lo que aprendiste.')
+        setMessage('¡Todas las respuestas son correctas!')
         onWin()
       }, 360)
     } else {
@@ -679,52 +657,13 @@ function TriviaGame({
     }
   }
 
-  const progressPercent = Math.round(((question + 1) / activeQuestions.length) * 100)
-
   return (
-    <GameFrame
-      onBack={onBack}
-      subtitle={`Pregunta ${question + 1} de ${activeQuestions.length}`}
-      title="Trivia verde"
-    >
-      {activeArticle ? (
-        <div className="trivia-source-box">
-          <span className="trivia-source-label">Cuestionario de lectura:</span>
-          <strong>{activeArticle.title}</strong>
-          {readArticles.length > 1 && onSelectArticle && (
-            <div className="trivia-article-pills">
-              {readArticles.map((art) => (
-                <button
-                  className={art.id === activeArticle.id ? 'active' : ''}
-                  key={art.id}
-                  onClick={() => onSelectArticle(art.id)}
-                  type="button"
-                >
-                  {art.shortTitle}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="trivia-source-box is-fallback">
-          <small>
-            Tip: Lee una noticia en <b>Misiones → Aprende algo nuevo</b> para desbloquear preguntas sobre tu lectura.
-          </small>
-        </div>
-      )}
-
-      <div className="quiz-progress">
-        <span>
-          <i style={{ width: `${progressPercent}%`, transition: 'width 0.3s ease' }} />
-        </span>
-        <b>{question + 1}/{activeQuestions.length}</b>
-      </div>
-
-      <div className="quiz-card anim-pop" key={`${activeArticle?.id ?? 'default'}-${question}`}>
-        <strong>{activeQuestions[question].question}</strong>
+    <GameFrame onBack={onBack} subtitle={`Pregunta ${question + 1} de ${defaultTriviaQuestions.length}`} title="Trivia verde">
+      <div className="quiz-progress"><span><i className={`quiz-step-${question + 1}`} /></span><b>{question + 1}/{defaultTriviaQuestions.length}</b></div>
+      <div className="quiz-card anim-pop" key={question}>
+        <strong>{defaultTriviaQuestions[question].question}</strong>
         <div>
-          {activeQuestions[question].options.map((option, index) => (
+          {defaultTriviaQuestions[question].options.map((option, index) => (
             <button
               className={`${wrongOption === index ? 'option-wrong' : ''} ${correctOption === index ? 'option-correct' : ''}`}
               disabled={won}
@@ -743,24 +682,146 @@ function TriviaGame({
   )
 }
 
-export default function GameExperience({
-  game,
-  onBack,
-  onWin,
+/* Cuestionario independiente de comprensión lectora (para Misiones -> Demuestra tu conocimiento) */
+export function NewsQuizExperience({
   readArticles,
   selectedArticleId,
   onSelectArticle,
-}: GameProps) {
+  onBack,
+  onWin,
+}: {
+  readArticles: NewsArticle[]
+  selectedArticleId: string | null
+  onSelectArticle: (id: string) => void
+  onBack: () => void
+  onWin: () => void
+}) {
+  const activeArticle =
+    readArticles.find((article) => article.id === selectedArticleId) ??
+    readArticles.at(-1) ??
+    null
+
+  const [question, setQuestion] = useState(0)
+  const [message, setMessage] = useState('Responde según la noticia que leíste.')
+  const [won, setWon] = useState(false)
+  const [wrongOption, setWrongOption] = useState<number | null>(null)
+  const [correctOption, setCorrectOption] = useState<number | null>(null)
+
+  useEffect(() => {
+    setQuestion(0)
+    setWon(false)
+    setWrongOption(null)
+    setCorrectOption(null)
+    setMessage('Responde según la noticia que leíste.')
+  }, [activeArticle?.id])
+
+  if (!activeArticle) {
+    return (
+      <GameFrame
+        eyebrow="Misión · Comprensión lectora"
+        onBack={onBack}
+        subtitle="Primero lee una noticia en Aprende algo nuevo."
+        title="Demuestra tu conocimiento"
+      >
+        <p className="game-message">Aún no has leído ninguna noticia.</p>
+      </GameFrame>
+    )
+  }
+
+  const questionsList = activeArticle.questions
+
+  const answer = (option: number) => {
+    if (won || correctOption !== null) return
+    if (option !== questionsList[question].correct) {
+      setWrongOption(option)
+      window.setTimeout(() => setWrongOption(null), 380)
+      setMessage('Esa no es la respuesta. Recuerda lo que decía la noticia e intenta otra vez.')
+      return
+    }
+
+    setCorrectOption(option)
+    if (question === questionsList.length - 1) {
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setWon(true)
+        setMessage('¡Misión completada! Ya puedes reclamar tus +30 hojas.')
+        onWin()
+      }, 360)
+    } else {
+      setMessage('¡Correcto! Vamos con la siguiente.')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setQuestion((value) => value + 1)
+      }, 380)
+    }
+  }
+
+  const progressPercent = Math.round(((question + 1) / questionsList.length) * 100)
+
+  return (
+    <GameFrame
+      eyebrow="Misión · Comprensión lectora"
+      onBack={onBack}
+      subtitle={`Pregunta ${question + 1} de ${questionsList.length}`}
+      title="Demuestra tu conocimiento"
+    >
+      <div className="trivia-source-box">
+        <span className="trivia-source-label">Noticia leída:</span>
+        <strong>{activeArticle.title}</strong>
+        {readArticles.length > 1 && (
+          <div className="trivia-article-pills">
+            {readArticles.map((art) => (
+              <button
+                className={art.id === activeArticle.id ? 'active' : ''}
+                key={art.id}
+                onClick={() => onSelectArticle(art.id)}
+                type="button"
+              >
+                {art.shortTitle}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="quiz-progress">
+        <span>
+          <i style={{ width: `${progressPercent}%`, transition: 'width 0.3s ease' }} />
+        </span>
+        <b>{question + 1}/{questionsList.length}</b>
+      </div>
+
+      <div className="quiz-card anim-pop" key={`${activeArticle.id}-${question}`}>
+        <strong>{questionsList[question].question}</strong>
+        <div>
+          {questionsList[question].options.map((option, index) => (
+            <button
+              className={`${wrongOption === index ? 'option-wrong' : ''} ${correctOption === index ? 'option-correct' : ''}`}
+              disabled={won}
+              key={option}
+              onClick={() => answer(index)}
+              type="button"
+            >
+              <span>{String.fromCharCode(65 + index)}</span>
+              {option}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
+      {won && (
+        <button className="retry-game-btn" onClick={onBack} type="button">
+          Volver a Misiones para reclamar
+        </button>
+      )}
+    </GameFrame>
+  )
+}
+
+export default function GameExperience({ game, onBack, onWin }: GameProps) {
   if (game === 'match') return <MatchGame onBack={onBack} onWin={onWin} />
   if (game === 'puzzle') return <PuzzleGame onBack={onBack} onWin={onWin} />
   if (game === 'recycle') return <RecycleGame onBack={onBack} onWin={onWin} />
-  return (
-    <TriviaGame
-      onBack={onBack}
-      onSelectArticle={onSelectArticle}
-      onWin={onWin}
-      readArticles={readArticles}
-      selectedArticleId={selectedArticleId}
-    />
-  )
+  return <TriviaGame onBack={onBack} onWin={onWin} />
 }

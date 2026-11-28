@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import GameExperience, { type GameId } from './GameExperiences'
+import GameExperience, { NewsQuizExperience, type GameId } from './GameExperiences'
 import ValparaisoMap from './ValparaisoMap'
 import { newsArticles } from './newsData'
 
 type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
-type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings'
+type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings' | 'news-quiz'
 
 const tabs: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'perfil', label: 'Perfil', icon: <PersonIcon /> },
@@ -262,7 +262,6 @@ const panelData: Record<Exclude<Tab, 'inicio'>, { eyebrow: string; title: string
 function FeaturePanel({
   tab,
   initialView,
-  initialGame = null,
   onClose,
   onWaterReward,
   onAddLeaves,
@@ -284,7 +283,6 @@ function FeaturePanel({
 }: {
   tab: Exclude<Tab, 'inicio'>
   initialView: PanelView
-  initialGame?: GameId | null
   onClose: () => void
   onWaterReward: (amount: number) => void
   onAddLeaves: (amount: number) => void
@@ -294,7 +292,7 @@ function FeaturePanel({
   claimMission: (title: string, reward: number) => void
   rewardClaimed: boolean
   onClaimReward: () => void
-  onNavigate: (tab: Tab, view?: PanelView, game?: GameId | null) => void
+  onNavigate: (tab: Tab, view?: PanelView) => void
   leaves: number
   water: number
   purchased: string[]
@@ -306,7 +304,7 @@ function FeaturePanel({
 }) {
   const data = panelData[tab]
   const [view, setView] = useState<PanelView>(initialView)
-  const [activeGame, setActiveGame] = useState<GameId | null>(initialGame)
+  const [activeGame, setActiveGame] = useState<GameId | null>(null)
   const [readingNewsId, setReadingNewsId] = useState<string | null>(null)
   const [gameRuns, setGameRuns] = useState<Record<string, number[]>>(() => {
     try {
@@ -325,17 +323,12 @@ function FeaturePanel({
     readArticlesList.at(-1) ??
     null
 
+  /* Minijuegos independientes en la pestaña Juegos */
   const gameItems = [
     { id: 'match' as GameId, icon: <MiniBottleIcon />, title: 'Queule crash', detail: 'junta 3 residuos iguales', reward: 3 },
     { id: 'puzzle' as GameId, icon: <PuzzleIcon />, title: 'Arma el rompecabezas', detail: 'Completa la imagen del zorro', reward: 5 },
     { id: 'recycle' as GameId, icon: <RecyclingBinIcon />, title: 'Recicla correctamente', detail: 'clasifica en su basurero', reward: 4 },
-    {
-      id: 'trivia' as GameId,
-      icon: <ListIcon />,
-      title: 'Trivia verde',
-      detail: activeQuizArticle ? `Sobre: ${activeQuizArticle.shortTitle}` : 'Demuestra tu conocimiento',
-      reward: 6,
-    },
+    { id: 'trivia' as GameId, icon: <ListIcon />, title: 'Trivia verde', detail: 'Demuestra tu conocimiento', reward: 6 },
   ]
 
   const missionItems = [
@@ -346,7 +339,6 @@ function FeaturePanel({
       progress: '8/8',
       target: 'inicio' as Tab,
       view: undefined,
-      game: undefined,
     },
     {
       title: 'Aprende algo nuevo',
@@ -355,7 +347,6 @@ function FeaturePanel({
       progress: '1/1',
       target: 'perfil' as Tab,
       view: 'news' as PanelView,
-      game: undefined,
     },
     {
       title: 'Demuestra tu conocimiento',
@@ -364,9 +355,8 @@ function FeaturePanel({
         : 'Primero lee una noticia',
       reward: '30',
       progress: '1/1',
-      target: activeQuizArticle ? ('juegos' as Tab) : ('perfil' as Tab),
-      view: activeQuizArticle ? undefined : ('news' as PanelView),
-      game: activeQuizArticle ? ('trivia' as GameId) : undefined,
+      target: activeQuizArticle ? ('misiones' as Tab) : ('perfil' as Tab),
+      view: activeQuizArticle ? ('news-quiz' as PanelView) : ('news' as PanelView),
     },
   ]
 
@@ -417,7 +407,22 @@ function FeaturePanel({
     setGameRuns(next)
     localStorage.setItem('eco-game-runs', JSON.stringify(next))
     onWaterReward(reward)
-    if (id === 'trivia') completeMission('Demuestra tu conocimiento', 30)
+  }
+
+  /* Cuestionario de la noticia leída (aparte de Trivia verde) */
+  if (view === 'news-quiz') {
+    return (
+      <NewsQuizExperience
+        onBack={() => {
+          setView('main')
+          if (tab !== 'misiones') onNavigate('misiones', 'main')
+        }}
+        onSelectArticle={onSelectNewsForQuiz}
+        onWin={() => completeMission('Demuestra tu conocimiento', 30)}
+        readArticles={readArticlesList}
+        selectedArticleId={selectedNewsId}
+      />
+    )
   }
 
   if (tab === 'juegos' && activeGame) {
@@ -426,10 +431,7 @@ function FeaturePanel({
       <GameExperience
         game={activeGame}
         onBack={() => setActiveGame(null)}
-        onSelectArticle={onSelectNewsForQuiz}
         onWin={() => finishGame(activeGame, game.reward)}
-        readArticles={readArticlesList}
-        selectedArticleId={selectedNewsId}
       />
     )
   }
@@ -493,7 +495,7 @@ function FeaturePanel({
                           className="quiz-from-news-btn"
                           onClick={() => {
                             onSelectNewsForQuiz(article.id)
-                            onNavigate('juegos', 'main', 'trivia')
+                            onNavigate('misiones', 'news-quiz')
                           }}
                           type="button"
                         >
@@ -523,7 +525,7 @@ function FeaturePanel({
                   className="primary-quiz-btn"
                   onClick={() => {
                     onSelectNewsForQuiz(currentArticle.id)
-                    onNavigate('juegos', 'main', 'trivia')
+                    onNavigate('misiones', 'news-quiz')
                   }}
                   type="button"
                 >
@@ -607,7 +609,7 @@ function FeaturePanel({
                   onClick={() =>
                     complete
                       ? claimMission(item.title, Number(item.reward))
-                      : onNavigate(item.target, item.view, item.game)
+                      : onNavigate(item.target, item.view)
                   }
                   type="button"
                 >
@@ -649,7 +651,6 @@ function FeaturePanel({
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('inicio')
   const [panelView, setPanelView] = useState<PanelView>('main')
-  const [pendingGame, setPendingGame] = useState<GameId | null>(null)
   const [leaves, setLeaves] = useState(1240)
   const [water, setWater] = useState(36)
   const [completedMissions, setCompletedMissions] = useState<string[]>([])
@@ -670,9 +671,8 @@ export default function App() {
     setLeaves((value) => value + reward)
   }
 
-  const navigate = (tab: Tab, view: PanelView = 'main', game: GameId | null = null) => {
+  const navigate = (tab: Tab, view: PanelView = 'main') => {
     setPanelView(view)
-    setPendingGame(game)
     setActiveTab(tab)
   }
 
@@ -744,9 +744,8 @@ export default function App() {
             claimMission={claimMission}
             completeMission={completeMission}
             completedMissions={completedMissions}
-            initialGame={pendingGame}
             initialView={panelView}
-            key={`${activeTab}-${panelView}-${pendingGame ?? 'none'}`}
+            key={`${activeTab}-${panelView}`}
             leaves={leaves}
             onAddLeaves={(amount) => setLeaves((value) => value + amount)}
             onClaimReward={() => {
