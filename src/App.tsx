@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import GameExperience, { type GameId } from './GameExperiences'
 import ValparaisoMap from './ValparaisoMap'
+import { newsArticles } from './newsData'
 
 type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
 type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings'
@@ -261,8 +262,10 @@ const panelData: Record<Exclude<Tab, 'inicio'>, { eyebrow: string; title: string
 function FeaturePanel({
   tab,
   initialView,
+  initialGame = null,
   onClose,
   onWaterReward,
+  onAddLeaves,
   completedMissions,
   claimedMissions,
   completeMission,
@@ -274,26 +277,37 @@ function FeaturePanel({
   water,
   purchased,
   onPurchase,
+  readNewsIds,
+  selectedNewsId,
+  onReadNews,
+  onSelectNewsForQuiz,
 }: {
   tab: Exclude<Tab, 'inicio'>
   initialView: PanelView
+  initialGame?: GameId | null
   onClose: () => void
   onWaterReward: (amount: number) => void
+  onAddLeaves: (amount: number) => void
   completedMissions: string[]
   claimedMissions: string[]
   completeMission: (title: string, reward: number) => void
   claimMission: (title: string, reward: number) => void
   rewardClaimed: boolean
   onClaimReward: () => void
-  onNavigate: (tab: Tab, view?: PanelView) => void
+  onNavigate: (tab: Tab, view?: PanelView, game?: GameId | null) => void
   leaves: number
   water: number
   purchased: string[]
   onPurchase: (id: string, cost: number, currency: 'leaves' | 'water') => void
+  readNewsIds: string[]
+  selectedNewsId: string | null
+  onReadNews: (id: string) => void
+  onSelectNewsForQuiz: (id: string) => void
 }) {
   const data = panelData[tab]
   const [view, setView] = useState<PanelView>(initialView)
-  const [activeGame, setActiveGame] = useState<GameId | null>(null)
+  const [activeGame, setActiveGame] = useState<GameId | null>(initialGame)
+  const [readingNewsId, setReadingNewsId] = useState<string | null>(null)
   const [gameRuns, setGameRuns] = useState<Record<string, number[]>>(() => {
     try {
       return JSON.parse(localStorage.getItem('eco-game-runs') || '{}')
@@ -304,18 +318,58 @@ function FeaturePanel({
   const [sound, setSound] = useState(true)
   const [music, setMusic] = useState(true)
   const [notifications, setNotifications] = useState(false)
-  const [mapZoomed, setMapZoomed] = useState(false)
+
+  const readArticlesList = newsArticles.filter((article) => readNewsIds.includes(article.id))
+  const activeQuizArticle =
+    readArticlesList.find((article) => article.id === selectedNewsId) ??
+    readArticlesList.at(-1) ??
+    null
+
   const gameItems = [
     { id: 'match' as GameId, icon: <MiniBottleIcon />, title: 'Queule crash', detail: 'junta 3 residuos iguales', reward: 3 },
     { id: 'puzzle' as GameId, icon: <PuzzleIcon />, title: 'Arma el rompecabezas', detail: 'Completa la imagen del zorro', reward: 5 },
     { id: 'recycle' as GameId, icon: <RecyclingBinIcon />, title: 'Recicla correctamente', detail: 'clasifica en su basurero', reward: 4 },
-    { id: 'trivia' as GameId, icon: <ListIcon />, title: 'Trivia verde', detail: 'Demuestra tu conocimiento', reward: 6 },
+    {
+      id: 'trivia' as GameId,
+      icon: <ListIcon />,
+      title: 'Trivia verde',
+      detail: activeQuizArticle ? `Sobre: ${activeQuizArticle.shortTitle}` : 'Demuestra tu conocimiento',
+      reward: 6,
+    },
   ]
+
   const missionItems = [
-    { title: 'Limpia el jardín', detail: 'Recoge 8 residuos', reward: '40', progress: '8/8', target: 'inicio' as Tab, view: undefined },
-    { title: 'Aprende algo nuevo', detail: 'Lee un articulo', reward: '25', progress: '1/1', target: 'perfil' as Tab, view: 'news' as PanelView },
-    { title: 'Demuestra tu conocimiento', detail: 'Completa la trivia', reward: '30', progress: '1/1', target: 'juegos' as Tab, view: undefined },
+    {
+      title: 'Limpia el jardín',
+      detail: 'Recoge 8 residuos',
+      reward: '40',
+      progress: '8/8',
+      target: 'inicio' as Tab,
+      view: undefined,
+      game: undefined,
+    },
+    {
+      title: 'Aprende algo nuevo',
+      detail: readNewsIds.length > 0 ? `Leídas: ${readNewsIds.length}/${newsArticles.length} noticias` : 'Elige y lee una noticia',
+      reward: '25',
+      progress: '1/1',
+      target: 'perfil' as Tab,
+      view: 'news' as PanelView,
+      game: undefined,
+    },
+    {
+      title: 'Demuestra tu conocimiento',
+      detail: activeQuizArticle
+        ? `Cuestionario: ${activeQuizArticle.shortTitle}`
+        : 'Primero lee una noticia',
+      reward: '30',
+      progress: '1/1',
+      target: activeQuizArticle ? ('juegos' as Tab) : ('perfil' as Tab),
+      view: activeQuizArticle ? undefined : ('news' as PanelView),
+      game: activeQuizArticle ? ('trivia' as GameId) : undefined,
+    },
   ]
+
   const shopItems = [
     { id: 'planta', name: 'Planta nativa', detail: 'Para el porche', cost: 120, currency: 'leaves' as const, art: 'plant-art' },
     { id: 'lampara', name: 'Lámpara solar', detail: 'Ilumina el jardín', cost: 240, currency: 'leaves' as const, art: 'lamp-art' },
@@ -335,8 +389,16 @@ function FeaturePanel({
     { id: 'color-rosa', name: 'Pintura coral', detail: 'Cambia el color de la casa', cost: 350, currency: 'leaves' as const, art: 'paint-coral-art' },
   ]
 
-  const goBack = () => setView(view === 'map' || view === 'news' || view === 'settings' ? 'extras' : 'main')
+  const goBack = () => {
+    if (view === 'news' && readingNewsId) {
+      setReadingNewsId(null)
+      return
+    }
+    setView(view === 'map' || view === 'news' || view === 'settings' ? 'extras' : 'main')
+  }
+
   const allMissionsComplete = completedMissions.length === missionItems.length
+
   const getGameStatus = (id: GameId) => {
     const now = Date.now()
     const today = new Date().toDateString()
@@ -349,6 +411,7 @@ function FeaturePanel({
     }
     return { available: true, label: `${runsToday.length}/3 hoy` }
   }
+
   const finishGame = (id: GameId, reward: number) => {
     const next = { ...gameRuns, [id]: [...(gameRuns[id] || []), Date.now()] }
     setGameRuns(next)
@@ -359,10 +422,21 @@ function FeaturePanel({
 
   if (tab === 'juegos' && activeGame) {
     const game = gameItems.find((item) => item.id === activeGame)!
-    return <GameExperience game={activeGame} onBack={() => setActiveGame(null)} onWin={() => finishGame(activeGame, game.reward)} />
+    return (
+      <GameExperience
+        game={activeGame}
+        onBack={() => setActiveGame(null)}
+        onSelectArticle={onSelectNewsForQuiz}
+        onWin={() => finishGame(activeGame, game.reward)}
+        readArticles={readArticlesList}
+        selectedArticleId={selectedNewsId}
+      />
+    )
   }
 
   if (tab === 'perfil' && view !== 'main') {
+    const currentArticle = newsArticles.find((article) => article.id === readingNewsId) ?? null
+
     return (
       <section className="feature-panel profile-detail" aria-live="polite">
         <button aria-label="Volver" className="back-panel" onClick={goBack} type="button">←</button>
@@ -374,24 +448,96 @@ function FeaturePanel({
             <p>Revisa tu impacto y descubre nuevas formas de cuidar tu entorno.</p>
             <div className="profile-menu">
               <button onClick={() => setView('map')} type="button"><span className="menu-art map-art" /><span><strong>Mapa</strong><small>Lugares limpios cercanos</small></span><b>→</b></button>
-              <button onClick={() => setView('news')} type="button"><span className="menu-art news-art" /><span><strong>Noticias</strong><small>Actualidad ambiental</small></span><b>→</b></button>
+              <button onClick={() => setView('news')} type="button"><span className="menu-art news-art" /><span><strong>Noticias</strong><small>Actualidad ambiental ({readNewsIds.length}/{newsArticles.length})</small></span><b>→</b></button>
               <button onClick={() => setView('settings')} type="button"><span className="menu-art settings-art" /><span><strong>Ajustes</strong><small>Sonido y preferencias</small></span><b>→</b></button>
             </div>
           </>
         )}
         {view === 'map' && (
-           <>
+          <>
             <span className="panel-eyebrow">Mapa</span>
             <strong>Valparaíso limpio</strong>
-            <ValparaisoMap onVisitPoint={() => setLeaves((value) => value + 15)} />
+            <ValparaisoMap onVisitPoint={() => onAddLeaves(15)} />
           </>
         )}
-        {view === 'news' && (
+        {view === 'news' && !currentArticle && (
           <>
-            <span className="panel-eyebrow">Noticias</span>
-            <strong>Aprende algo nuevo</strong>
-            <p>Leer también es una forma de transformar el planeta.</p>
-            <article className="news-card"><span className="news-cover drought-cover"><DropIcon /></span><small>Sequía y recuperación hídrica · 4 min</small><strong>La nueva imagen del lago Peñuelas tras las lluvias</strong><p>Conoce cómo las precipitaciones cambiaron el embalse y qué significa para la sequía en Valparaíso.</p><button onClick={() => { window.open('https://www.msn.com/es-cl/infraestructura-urbana/sostenibilidad-medioambiental/significa-que-el-embalse-se-va-a-mantener-la-nueva-imagen-del-lago-pe%C3%B1uelas-tras-intensas-lluvias/ar-AA28uH2q?ocid=BingNewsVerp', '_blank', 'noopener,noreferrer'); completeMission('Aprende algo nuevo', 25) }} type="button">{completedMissions.includes('Aprende algo nuevo') ? 'Volver a leer la noticia' : 'Leer noticia y completar misión'}</button></article>
+            <span className="panel-eyebrow">Noticias · Aprende algo nuevo</span>
+            <strong>Elige una noticia</strong>
+            <p>Lee cualquiera de estas noticias y luego responde su cuestionario en <b>Demuestra tu conocimiento</b>.</p>
+            <div className="news-list">
+              {newsArticles.map((article) => {
+                const isRead = readNewsIds.includes(article.id)
+                const isSelectedForQuiz = activeQuizArticle?.id === article.id
+                return (
+                  <article className={`news-item-card ${isSelectedForQuiz ? 'is-selected' : ''}`} key={article.id}>
+                    <div className="news-item-top">
+                      <span className={`news-badge badge-${article.coverType}`}>{article.category}</span>
+                      <small>{article.readTime}</small>
+                    </div>
+                    <strong>{article.title}</strong>
+                    <p>{article.summary}</p>
+                    <div className="news-item-actions">
+                      <button
+                        className="read-news-btn"
+                        onClick={() => {
+                          setReadingNewsId(article.id)
+                          onReadNews(article.id)
+                        }}
+                        type="button"
+                      >
+                        {isRead ? 'Volver a leer' : 'Leer noticia'}
+                      </button>
+                      {isRead && (
+                        <button
+                          className="quiz-from-news-btn"
+                          onClick={() => {
+                            onSelectNewsForQuiz(article.id)
+                            onNavigate('juegos', 'main', 'trivia')
+                          }}
+                          type="button"
+                        >
+                          Ir al cuestionario →
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </>
+        )}
+        {view === 'news' && currentArticle && (
+          <>
+            <span className="panel-eyebrow">{currentArticle.category} · {currentArticle.readTime}</span>
+            <strong>{currentArticle.title}</strong>
+            <article className="news-reader-card">
+              <span className={`news-cover cover-${currentArticle.coverType}`}>
+                {currentArticle.coverType === 'water' ? <DropIcon /> : <LeafIcon />}
+              </span>
+              {currentArticle.content.map((paragraph, idx) => (
+                <p key={idx}>{paragraph}</p>
+              ))}
+              <div className="reader-actions">
+                <button
+                  className="primary-quiz-btn"
+                  onClick={() => {
+                    onSelectNewsForQuiz(currentArticle.id)
+                    onNavigate('juegos', 'main', 'trivia')
+                  }}
+                  type="button"
+                >
+                  Responder cuestionario de esta noticia →
+                </button>
+                <button
+                  className="secondary-link-btn"
+                  onClick={() => window.open(currentArticle.url, '_blank', 'noopener,noreferrer')}
+                  type="button"
+                >
+                  Abrir fuente original ↗
+                </button>
+              </div>
+            </article>
           </>
         )}
         {view === 'settings' && (
@@ -458,7 +604,11 @@ function FeaturePanel({
                   className={`reward-card mission-card ${complete && !claimed ? 'claim-ready' : ''}`}
                   disabled={claimed}
                   key={item.title}
-                  onClick={() => complete ? claimMission(item.title, Number(item.reward)) : onNavigate(item.target, item.view)}
+                  onClick={() =>
+                    complete
+                      ? claimMission(item.title, Number(item.reward))
+                      : onNavigate(item.target, item.view, item.game)
+                  }
                   type="button"
                 >
                   <span className={`mission-check ${complete ? 'checked' : ''}`} />
@@ -499,12 +649,15 @@ function FeaturePanel({
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('inicio')
   const [panelView, setPanelView] = useState<PanelView>('main')
+  const [pendingGame, setPendingGame] = useState<GameId | null>(null)
   const [leaves, setLeaves] = useState(1240)
   const [water, setWater] = useState(36)
   const [completedMissions, setCompletedMissions] = useState<string[]>([])
   const [claimedMissions, setClaimedMissions] = useState<string[]>([])
   const [rewardClaimed, setRewardClaimed] = useState(false)
   const [purchased, setPurchased] = useState<string[]>([])
+  const [readNewsIds, setReadNewsIds] = useState<string[]>([])
+  const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null)
 
   const completeMission = (title: string, _reward: number) => {
     if (completedMissions.includes(title)) return
@@ -517,9 +670,16 @@ export default function App() {
     setLeaves((value) => value + reward)
   }
 
-  const navigate = (tab: Tab, view: PanelView = 'main') => {
+  const navigate = (tab: Tab, view: PanelView = 'main', game: GameId | null = null) => {
     setPanelView(view)
+    setPendingGame(game)
     setActiveTab(tab)
+  }
+
+  const handleReadNews = (id: string) => {
+    setReadNewsIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    setSelectedNewsId(id)
+    completeMission('Aprende algo nuevo', 25)
   }
 
   const purchase = (id: string, cost: number, currency: 'leaves' | 'water') => {
@@ -584,21 +744,27 @@ export default function App() {
             claimMission={claimMission}
             completeMission={completeMission}
             completedMissions={completedMissions}
+            initialGame={pendingGame}
             initialView={panelView}
-            key={`${activeTab}-${panelView}`}
+            key={`${activeTab}-${panelView}-${pendingGame ?? 'none'}`}
             leaves={leaves}
-            onClose={() => setActiveTab('inicio')}
+            onAddLeaves={(amount) => setLeaves((value) => value + amount)}
             onClaimReward={() => {
               if (completedMissions.length === 3 && !rewardClaimed) {
                 setWater((value) => value + 100)
                 setRewardClaimed(true)
               }
             }}
+            onClose={() => setActiveTab('inicio')}
             onNavigate={navigate}
             onPurchase={purchase}
+            onReadNews={handleReadNews}
+            onSelectNewsForQuiz={(id) => setSelectedNewsId(id)}
             onWaterReward={(amount) => setWater((value) => value + amount)}
             purchased={purchased}
+            readNewsIds={readNewsIds}
             rewardClaimed={rewardClaimed}
+            selectedNewsId={selectedNewsId}
             tab={activeTab}
             water={water}
           />

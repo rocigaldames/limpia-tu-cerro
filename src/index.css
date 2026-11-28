@@ -2376,3 +2376,210 @@
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+/* =========================================================
+   NOTICIAS MÚLTIPLES Y CUESTIONARIO DE LECTURA
+   ========================================================= */
+
+.news-list {
+  display: grid;
+  gap: 10px;
+}
+
+.news-item-card {
+  padding: 12px;
+  border: 1px solid #dbe9e1;
+  border-radius: 16px;
+  background: #f9fcfa;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.news-item-card.is-selected {
+  border-color: #49a56d;
+  background: #f1faf4;
+}
+
+.news-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.news-item-top small {
+  color: #7c9189;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.news-badge {
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.badge-water {
+  color: #287da6;
+  background: #dff2fa;
+}
+
+.badge-recycle {
+  color: #2f8a54;
+  background: #dff3e6;
+}
+
+.badge-wetland {
+  color: #367d6f;
+  background: #dff3ef;
+}
+
+.news-item-card > strong {
+  display: block;
+  color: #1f4d3e;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.news-item-card > p {
+  margin: 5px 0 10px !important;
+  font-size: 10px !important;
+  line-height: 1.4 !important;
+}
+
+.news-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.read-news-btn,
+.quiz-from-news-btn {
+  flex: 1;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.read-news-btn {
+  color: #296b4d;
+  background: #e2f2e8;
+}
+
+.quiz-from-news-btn {
+  color: white;
+  background: #3b9960;
+}
+
+.news-reader-card {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #dbe9e1;
+  border-radius: 18px;
+  background: #f9fcfa;
+}
+
+.cover-water {
+  background: radial-gradient(circle at 72% 20%, #f0c766 0 9%, transparent 10%), linear-gradient(165deg, #74b9d5 0 47%, #c9aa6a 48% 54%, #658c71 55%);
+}
+
+.cover-recycle {
+  background: linear-gradient(135deg, #35945d, #79c487);
+}
+
+.cover-wetland {
+  background: linear-gradient(135deg, #2d8078, #6bb89f);
+}
+
+.news-reader-card p {
+  margin: 0 0 10px !important;
+  color: #3d5c52 !important;
+  font-size: 11px !important;
+  line-height: 1.5 !important;
+}
+
+.reader-actions {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.primary-quiz-btn {
+  padding: 10px 12px;
+  color: white;
+  border: 0;
+  border-radius: 11px;
+  background: #3b9960;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #267546;
+}
+
+.secondary-link-btn {
+  padding: 8px 10px;
+  color: #466e5e;
+  border: 1px solid #d4e5dc;
+  border-radius: 10px;
+  background: white;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.trivia-source-box {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border: 1px solid #d4e8dc;
+  border-radius: 13px;
+  background: #f1faf4;
+}
+
+.trivia-source-box.is-fallback {
+  background: #f7faf8;
+}
+
+.trivia-source-box small {
+  color: #5d786e;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.trivia-source-label {
+  display: block;
+  color: #38935c;
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.trivia-source-box > strong {
+  display: block;
+  margin-top: 2px;
+  color: #1e4d3e;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.trivia-article-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.trivia-article-pills button {
+  padding: 4px 8px;
+  color: #3c6e59;
+  border: 1px solid #cbe2d4;
+  border-radius: 8px;
+  background: white;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.trivia-article-pills button.active {
+  color: white;
+  border-color: #3b9960;
+  background: #3b9960;
+}
