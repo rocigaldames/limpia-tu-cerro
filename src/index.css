@@ -2139,3 +2139,240 @@
   transform: translateY(2px);
   box-shadow: 0 2px 0 #267849;
 }
+/* =========================================================
+   ANIMACIONES INTERACTIVAS Y AMBIENTALES
+   ========================================================= */
+
+.match-board {
+  position: relative;
+  user-select: none;
+}
+
+.match-board button {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s, box-shadow 0.16s;
+}
+
+.match-board button.is-swapping {
+  animation: tile-swap-pulse 0.22s ease;
+}
+
+.match-board button.is-invalid {
+  border-color: #e75a4e !important;
+  background: #fff1f0 !important;
+  animation: tile-shake 0.32s ease;
+}
+
+.match-board button.is-matched {
+  z-index: 4;
+  border-color: #f3bd41 !important;
+  background: #fffbeb !important;
+  box-shadow: 0 0 16px rgba(243, 189, 65, 0.65);
+  animation: tile-pop-out 0.29s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.match-board button.is-dropping {
+  animation: tile-drop-bounce 0.29s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.match-board.board-won {
+  box-shadow: 0 0 0 3px #48b36b, 0 12px 28px rgba(45, 148, 86, 0.25);
+}
+
+.floating-score-popup {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #2f9658;
+  color: #ffffff;
+  font: 800 12px/1 'Baloo 2', cursive;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(23, 77, 62, 0.28);
+  animation: score-float-up 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.floating-score-popup.is-combo {
+  background: linear-gradient(135deg, #f3a82c, #e66b27);
+  font-size: 13px;
+}
+
+.direction-pad button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.retry-game-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 14px;
+  color: white;
+  border: 0;
+  border-radius: 12px;
+  background: #3b9c61;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 #267849;
+  transition: transform 0.15s ease;
+}
+
+.retry-game-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #267849;
+}
+
+/* Animaciones para Rompecabezas, Recicla y Trivia */
+.puzzle-piece.swapped-pop {
+  animation: puzzle-swap-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.anim-shake {
+  animation: tile-shake 0.35s ease;
+}
+
+.anim-pop {
+  animation: card-pop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bin {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s;
+}
+
+.bin:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.04);
+}
+
+.bin:active,
+.bin.bin-bounce {
+  animation: bin-bounce-anim 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.quiz-card button {
+  transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.quiz-card button:hover:not(:disabled) {
+  border-color: #7cc497;
+  transform: translateX(3px);
+}
+
+.quiz-card button.option-wrong {
+  border-color: #e6594c !important;
+  background: #fff0ef !important;
+  color: #a62b21 !important;
+  animation: tile-shake 0.36s ease;
+}
+
+.quiz-card button.option-correct {
+  border-color: #38a161 !important;
+  background: #e1f6e8 !important;
+  color: #1c693c !important;
+  transform: scale(1.02);
+}
+
+/* Vida ambiental en la escena principal y botones */
+.cloud-one {
+  animation: cloud-drift 28s ease-in-out infinite alternate;
+}
+
+.cloud-two {
+  animation: cloud-drift 36s ease-in-out infinite alternate-reverse;
+}
+
+.trash {
+  animation: trash-bob 2.8s ease-in-out infinite;
+}
+
+.trash:nth-of-type(even) {
+  animation-delay: 0.7s;
+}
+
+.pinwheel i {
+  animation: pinwheel-spin 6s linear infinite;
+}
+.pinwheel i:nth-child(2) { animation-delay: -1.5s; }
+.pinwheel i:nth-child(3) { animation-delay: -3s; }
+.pinwheel i:nth-child(4) { animation-delay: -4.5s; }
+
+.roof-cat em,
+.yard-cat em {
+  transform-origin: left center;
+  animation: tail-wag 2.4s ease-in-out infinite;
+}
+
+.currency button:active,
+.bottom-nav button:active,
+.shop-grid > button:active,
+.reward-card:active {
+  transform: scale(0.94);
+}
+
+@keyframes tile-swap-pulse {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tile-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-3deg); }
+  45% { transform: translateX(6px) rotate(3deg); }
+  70% { transform: translateX(-4px); }
+}
+
+@keyframes tile-pop-out {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.22); opacity: 1; }
+  100% { transform: scale(0.15); opacity: 0; }
+}
+
+@keyframes tile-drop-bounce {
+  0% { transform: translateY(-28px) scale(0.88); opacity: 0.4; }
+  70% { transform: translateY(3px) scale(1.03); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes score-float-up {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); }
+  25% { opacity: 1; transform: translate(-50%, -65%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -145%) scale(0.95); }
+}
+
+@keyframes puzzle-swap-pop {
+  0% { transform: scale(0.86); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes card-pop-in {
+  0% { opacity: 0.5; transform: scale(0.94); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes bin-bounce-anim {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.08) translateY(-4px); }
+  70% { transform: scale(0.97); }
+}
+
+@keyframes cloud-drift {
+  from { margin-left: -10px; }
+  to { margin-left: 24px; }
+}
+
+@keyframes trash-bob {
+  0%, 100% { margin-bottom: 0; }
+  50% { margin-bottom: 4px; }
+}
+
+@keyframes tail-wag {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes pinwheel-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

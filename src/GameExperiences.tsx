@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export type GameId = 'match' | 'puzzle' | 'recycle' | 'trivia'
 
@@ -46,7 +46,6 @@ function randomShape(): MatchShape {
 function findMatchedIndices(items: (MatchShape | null)[]): Set<number> {
   const matched = new Set<number>()
 
-  // Horizontales
   for (let row = 0; row < BOARD_SIZE; row += 1) {
     let col = 0
     while (col < BOARD_SIZE) {
@@ -69,7 +68,6 @@ function findMatchedIndices(items: (MatchShape | null)[]): Set<number> {
     }
   }
 
-  // Verticales
   for (let col = 0; col < BOARD_SIZE; col += 1) {
     let row = 0
     while (row < BOARD_SIZE) {
@@ -119,7 +117,6 @@ function createCleanBoard(): MatchShape[] {
 
   do {
     board = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => randomShape())
-    // Eliminar coincidencias iniciales antes de empezar
     let matches = findMatchedIndices(board)
     while (matches.size > 0) {
       matches.forEach((idx) => {
@@ -133,57 +130,40 @@ function createCleanBoard(): MatchShape[] {
   return board
 }
 
-function resolveBoardMatches(initialBoard: MatchShape[]) {
-  const board: (MatchShape | null)[] = [...initialBoard]
-  let totalPoints = 0
-  let cascades = 0
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
 
-  while (true) {
-    const matched = findMatchedIndices(board)
-    if (matched.size === 0) break
-
-    cascades += 1
-    // 100 pts por trío base + extra por piezas adicionales o cascadas
-    const extraTiles = Math.max(0, matched.size - 3)
-    totalPoints += (100 + extraTiles * 30) * cascades
-
-    matched.forEach((idx) => {
-      board[idx] = null
-    })
-
-    // Gravedad por columna
-    for (let col = 0; col < BOARD_SIZE; col += 1) {
-      const columnItems: MatchShape[] = []
-      for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
-        const val = board[row * BOARD_SIZE + col]
-        if (val !== null) columnItems.push(val)
-      }
-      for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
-        const nextItem = columnItems[BOARD_SIZE - 1 - row]
-        board[row * BOARD_SIZE + col] = nextItem ?? randomShape()
-      }
-    }
-  }
-
-  let finalBoard = board as MatchShape[]
-  let reshuffled = false
-  if (!hasAnyValidMove(finalBoard)) {
-    finalBoard = createCleanBoard()
-    reshuffled = true
-  }
-
-  return { finalBoard, totalPoints, cascades, reshuffled }
+type FloatingPopup = {
+  id: number
+  index: number
+  text: string
+  isCombo: boolean
 }
 
 function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [board, setBoard] = useState<MatchShape[]>(() => createCleanBoard())
   const [selected, setSelected] = useState<number | null>(null)
-  const [message, setMessage] = useState('Toca dos piezas vecinas o desliza para juntar 3 iguales.')
+  const [message, setMessage] = useState('Desliza o toca dos residuos vecinos para juntar 3 iguales.')
   const [won, setWon] = useState(false)
   const [moves, setMoves] = useState(INITIAL_MOVES)
   const [score, setScore] = useState(0)
   const [animating, setAnimating] = useState(false)
+
+  // Estados de animación
+  const [matchedIndices, setMatchedIndices] = useState<number[]>([])
+  const [droppingIndices, setDroppingIndices] = useState<number[]>([])
+  const [swappingPair, setSwappingPair] = useState<[number, number] | null>(null)
+  const [invalidPair, setInvalidPair] = useState<[number, number] | null>(null)
+  const [floatingPopups, setFloatingPopups] = useState<FloatingPopup[]>([])
+  const [dragOffset, setDragOffset] = useState<{ index: number; dx: number; dy: number } | null>(null)
+
   const dragStartRef = useRef<{ index: number; x: number; y: number } | null>(null)
+  const runIdRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1
+    }
+  }, [])
 
   const isAdjacent = (a: number, b: number) => {
     const rowA = Math.floor(a / BOARD_SIZE)
@@ -193,56 +173,159 @@ function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
     return Math.abs(rowA - rowB) + Math.abs(colA - colB) === 1
   }
 
+  const spawnPopup = (index: number, text: string, isCombo: boolean) => {
+    const id = Date.now() + Math.random()
+    setFloatingPopups((prev) => [...prev, { id, index, text, isCombo }])
+    window.setTimeout(() => {
+      setFloatingPopups((prev) => prev.filter((item) => item.id !== id))
+    }, 850)
+  }
+
   const resetGame = () => {
+    runIdRef.current += 1
     setBoard(createCleanBoard())
     setSelected(null)
     setMoves(INITIAL_MOVES)
     setScore(0)
     setWon(false)
     setAnimating(false)
-    setMessage('Toca dos piezas vecinas o desliza para juntar 3 iguales.')
+    setMatchedIndices([])
+    setDroppingIndices([])
+    setSwappingPair(null)
+    setInvalidPair(null)
+    setFloatingPopups([])
+    setDragOffset(null)
+    setMessage('Desliza o toca dos residuos vecinos para juntar 3 iguales.')
   }
 
-  const attemptSwap = (fromIndex: number, toIndex: number) => {
+  const runCascadeSequence = async (
+    startBoard: MatchShape[],
+    startingScore: number,
+    remainingMoves: number,
+    runId: number,
+  ) => {
+    let currentBoard = [...startBoard]
+    let accumulatedScore = startingScore
+    let cascadeStep = 0
+
+    while (true) {
+      const matches = findMatchedIndices(currentBoard)
+      if (matches.size === 0) break
+
+      cascadeStep += 1
+      const matchList = Array.from(matches)
+      const extraTiles = Math.max(0, matchList.length - 3)
+      const pts = (100 + extraTiles * 30) * cascadeStep
+      accumulatedScore += pts
+
+      const anchorIndex = matchList[Math.floor(matchList.length / 2)]
+      setMatchedIndices(matchList)
+      setScore(accumulatedScore)
+      spawnPopup(
+        anchorIndex,
+        cascadeStep > 1 ? `+${pts} ¡Combo x${cascadeStep}!` : `+${pts}`,
+        cascadeStep > 1,
+      )
+
+      await wait(290)
+      if (runIdRef.current !== runId) return
+
+      // Aplicar gravedad y generar nuevas piezas arriba
+      const nextBoard: MatchShape[] = [...currentBoard]
+      const newDropping: number[] = []
+
+      for (let col = 0; col < BOARD_SIZE; col += 1) {
+        const surviving: { shape: MatchShape; fromRow: number }[] = []
+        for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
+          const idx = row * BOARD_SIZE + col
+          if (!matches.has(idx)) {
+            surviving.push({ shape: currentBoard[idx], fromRow: row })
+          }
+        }
+
+        for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
+          const targetIdx = row * BOARD_SIZE + col
+          const item = surviving[BOARD_SIZE - 1 - row]
+          if (item) {
+            nextBoard[targetIdx] = item.shape
+            if (item.fromRow !== row) newDropping.push(targetIdx)
+          } else {
+            nextBoard[targetIdx] = randomShape()
+            newDropping.push(targetIdx)
+          }
+        }
+      }
+
+      setMatchedIndices([])
+      setBoard(nextBoard)
+      setDroppingIndices(newDropping)
+
+      await wait(290)
+      if (runIdRef.current !== runId) return
+
+      setDroppingIndices([])
+      currentBoard = nextBoard
+    }
+
+    if (!hasAnyValidMove(currentBoard)) {
+      const reshuffledBoard = createCleanBoard()
+      setBoard(reshuffledBoard)
+      setDroppingIndices(Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, i) => i))
+      await wait(280)
+      if (runIdRef.current !== runId) return
+      setDroppingIndices([])
+    }
+
+    if (accumulatedScore >= scoreGoal) {
+      setWon(true)
+      setMessage(`¡Meta alcanzada con ${accumulatedScore.toLocaleString('es-CL')} puntos!`)
+      onWin()
+    } else if (remainingMoves === 0) {
+      setMessage('¡Se acabaron los movimientos! Pulsa reintentar para jugar de nuevo.')
+    } else if (cascadeStep > 1) {
+      setMessage(`¡Increíble combo x${cascadeStep}! Sigue combinando.`)
+    } else {
+      setMessage('¡Bien! Busca la siguiente combinación.')
+    }
+
+    setAnimating(false)
+  }
+
+  const attemptSwap = async (fromIndex: number, toIndex: number) => {
     if (won || moves <= 0 || animating || !isAdjacent(fromIndex, toIndex)) return
+
+    const currentRunId = ++runIdRef.current
+    setAnimating(true)
+    setSelected(null)
+    setDragOffset(null)
 
     const swapped = [...board]
     ;[swapped[fromIndex], swapped[toIndex]] = [swapped[toIndex], swapped[fromIndex]]
 
-    const initialMatches = findMatchedIndices(swapped)
-    if (initialMatches.size === 0) {
-      // Muestra el intercambio brevemente y vuelve atrás sin gastar movimiento
-      setAnimating(true)
+    const firstMatches = findMatchedIndices(swapped)
+
+    if (firstMatches.size === 0) {
       setBoard(swapped)
-      setSelected(null)
-      setMessage('Ese intercambio no junta 3 iguales. ¡Intenta con otra pieza!')
-      window.setTimeout(() => {
-        setBoard(board)
-        setAnimating(false)
-      }, 240)
+      setInvalidPair([fromIndex, toIndex])
+      setMessage('Ese intercambio no junta 3 iguales. ¡Prueba otra pieza!')
+      await wait(330)
+      if (runIdRef.current !== currentRunId) return
+      setBoard(board)
+      setInvalidPair(null)
+      setAnimating(false)
       return
     }
 
-    const { finalBoard, totalPoints, cascades, reshuffled } = resolveBoardMatches(swapped)
     const nextMoves = moves - 1
-    const nextScore = score + totalPoints
-
-    setBoard(finalBoard)
-    setSelected(null)
     setMoves(nextMoves)
-    setScore(nextScore)
+    setBoard(swapped)
+    setSwappingPair([fromIndex, toIndex])
 
-    if (nextScore >= scoreGoal) {
-      setWon(true)
-      setMessage(`¡Meta alcanzada con ${nextScore.toLocaleString('es-CL')} puntos!`)
-      onWin()
-    } else if (nextMoves === 0) {
-      setMessage('¡Se acabaron los movimientos! Pulsa reintentar para jugar de nuevo.')
-    } else if (cascades > 1) {
-      setMessage(`¡Combo x${cascades}! +${totalPoints} puntos${reshuffled ? ' · Tablero reordenado' : ''}`)
-    } else {
-      setMessage(`¡+${totalPoints} puntos!${reshuffled ? ' Sin jugadas, tablero reordenado.' : ' Sigue combinando.'}`)
-    }
+    await wait(160)
+    if (runIdRef.current !== currentRunId) return
+    setSwappingPair(null)
+
+    await runCascadeSequence(swapped, score, nextMoves, currentRunId)
   }
 
   const handleTileClick = (index: number) => {
@@ -282,27 +365,41 @@ function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
 
   const handlePointerDown = (index: number, e: React.PointerEvent<HTMLButtonElement>) => {
     if (won || moves <= 0 || animating) return
+    e.currentTarget.setPointerCapture(e.pointerId)
     dragStartRef.current = { index, x: e.clientX, y: e.clientY }
   }
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const start = dragStartRef.current
-    dragStartRef.current = null
-    if (!start) return
+    if (!start || won || moves <= 0 || animating) return
 
     const dx = e.clientX - start.x
     const dy = e.clientY - start.y
-    const threshold = 22
+    const triggerThreshold = 26
 
-    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) {
-      return // Fue un toque normal, lo maneja onClick
-    }
-
+    // Desplazamiento visual siguiendo el dedo/mouse
     if (Math.abs(dx) > Math.abs(dy)) {
-      moveByDirection(dx > 0 ? 'right' : 'left', start.index)
+      const clampedX = Math.max(-16, Math.min(16, dx * 0.65))
+      setDragOffset({ index: start.index, dx: clampedX, dy: 0 })
+      if (Math.abs(dx) >= triggerThreshold) {
+        dragStartRef.current = null
+        setDragOffset(null)
+        moveByDirection(dx > 0 ? 'right' : 'left', start.index)
+      }
     } else {
-      moveByDirection(dy > 0 ? 'down' : 'up', start.index)
+      const clampedY = Math.max(-16, Math.min(16, dy * 0.65))
+      setDragOffset({ index: start.index, dx: 0, dy: clampedY })
+      if (Math.abs(dy) >= triggerThreshold) {
+        dragStartRef.current = null
+        setDragOffset(null)
+        moveByDirection(dy > 0 ? 'down' : 'up', start.index)
+      }
     }
+  }
+
+  const handlePointerEnd = () => {
+    dragStartRef.current = null
+    setDragOffset(null)
   }
 
   const outOfMoves = !won && moves === 0
@@ -310,7 +407,7 @@ function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   return (
     <GameFrame
       onBack={onBack}
-      subtitle={`Toca o desliza residuos vecinos para llegar a ${scoreGoal.toLocaleString('es-CL')} puntos.`}
+      subtitle={`Desliza o toca residuos vecinos para llegar a ${scoreGoal.toLocaleString('es-CL')} puntos.`}
       title="Queule crash"
     >
       <div className="match-header">
@@ -326,26 +423,65 @@ function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
         </span>
         <b>{Math.min(100, Math.round((score / scoreGoal) * 100))}%</b>
       </div>
-      <div className="match-board" style={{ touchAction: 'none' }}>
-        {board.map((item, index) => (
-          <button
-            aria-label={`Objeto ${item}`}
-            className={`match-${item} ${selected === index ? 'selected' : ''}`}
-            key={`${index}-${item}`}
-            onClick={() => handleTileClick(index)}
-            onPointerDown={(e) => handlePointerDown(index, e)}
-            onPointerUp={handlePointerUp}
-            type="button"
+      <div className={`match-board ${won ? 'board-won' : ''}`} style={{ touchAction: 'none' }}>
+        {board.map((item, index) => {
+          const isMatched = matchedIndices.includes(index)
+          const isDropping = droppingIndices.includes(index)
+          const isSwapping = swappingPair?.includes(index) ?? false
+          const isInvalid = invalidPair?.includes(index) ?? false
+          const isDragging = dragOffset?.index === index
+
+          const classes = [
+            `match-${item}`,
+            selected === index ? 'selected' : '',
+            isMatched ? 'is-matched' : '',
+            isDropping ? 'is-dropping' : '',
+            isSwapping ? 'is-swapping' : '',
+            isInvalid ? 'is-invalid' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+
+          return (
+            <button
+              aria-label={`Objeto ${item}`}
+              className={classes}
+              key={`${index}-${item}`}
+              onClick={() => handleTileClick(index)}
+              onPointerCancel={handlePointerEnd}
+              onPointerDown={(e) => handlePointerDown(index, e)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              style={
+                isDragging && dragOffset
+                  ? { transform: `translate(${dragOffset.dx}px, ${dragOffset.dy}px) scale(1.07)`, zIndex: 5 }
+                  : undefined
+              }
+              type="button"
+            >
+              <i />
+            </button>
+          )
+        })}
+
+        {floatingPopups.map((popup) => (
+          <span
+            className={`floating-score-popup ${popup.isCombo ? 'is-combo' : ''}`}
+            key={popup.id}
+            style={{
+              left: `${(popup.index % BOARD_SIZE) * 20 + 10}%`,
+              top: `${Math.floor(popup.index / BOARD_SIZE) * 20 + 10}%`,
+            }}
           >
-            <i />
-          </button>
+            {popup.text}
+          </span>
         ))}
       </div>
       <div className="direction-pad">
-        <button aria-label="Mover arriba" disabled={selected === null || outOfMoves || won} onClick={() => moveByDirection('up')} type="button">↑</button>
-        <button aria-label="Mover izquierda" disabled={selected === null || outOfMoves || won} onClick={() => moveByDirection('left')} type="button">←</button>
-        <button aria-label="Mover abajo" disabled={selected === null || outOfMoves || won} onClick={() => moveByDirection('down')} type="button">↓</button>
-        <button aria-label="Mover derecha" disabled={selected === null || outOfMoves || won} onClick={() => moveByDirection('right')} type="button">→</button>
+        <button aria-label="Mover arriba" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('up')} type="button">↑</button>
+        <button aria-label="Mover izquierda" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('left')} type="button">←</button>
+        <button aria-label="Mover abajo" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('down')} type="button">↓</button>
+        <button aria-label="Mover derecha" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('right')} type="button">→</button>
       </div>
       <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
       {outOfMoves && (
@@ -367,6 +503,7 @@ function PuzzleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [animal, setAnimal] = useState<(typeof animalPhotos)[number] | null>(null)
   const [pieces, setPieces] = useState([1, 0, 2, 3, 4, 5, 7, 6, 8, 9, 11, 10])
   const [selected, setSelected] = useState<number | null>(null)
+  const [justSwapped, setJustSwapped] = useState<number[]>([])
   const [won, setWon] = useState(false)
 
   const selectPiece = (index: number) => {
@@ -375,9 +512,15 @@ function PuzzleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
       setSelected(index)
       return
     }
+    if (selected === index) {
+      setSelected(null)
+      return
+    }
     const next = [...pieces]
     ;[next[selected], next[index]] = [next[index], next[selected]]
     setPieces(next)
+    setJustSwapped([selected, index])
+    window.setTimeout(() => setJustSwapped([]), 280)
     setSelected(null)
     if (next.every((piece, position) => piece === position)) {
       setWon(true)
@@ -407,7 +550,7 @@ function PuzzleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
         {pieces.map((piece, index) => (
           <button
             aria-label={`Pieza ${piece + 1}`}
-            className={`puzzle-piece piece-${piece} ${selected === index ? 'selected' : ''}`}
+            className={`puzzle-piece piece-${piece} ${selected === index ? 'selected' : ''} ${justSwapped.includes(index) ? 'swapped-pop' : ''}`}
             key={`${index}-${piece}`}
             onClick={() => selectPiece(index)}
             style={{ backgroundImage: `url("${animal.image}")` }}
@@ -433,14 +576,25 @@ function RecycleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [index, setIndex] = useState(0)
   const [message, setMessage] = useState('Selecciona el contenedor correcto.')
   const [won, setWon] = useState(false)
+  const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle')
+  const [activeBin, setActiveBin] = useState<string | null>(null)
   const current = recycleObjects[index]
 
   const choose = (material: string) => {
     if (won) return
+    setActiveBin(material)
+    window.setTimeout(() => setActiveBin(null), 320)
+
     if (material !== current.material) {
+      setFeedback('wrong')
+      window.setTimeout(() => setFeedback('idle'), 350)
       setMessage(current.explanation)
       return
     }
+
+    setFeedback('correct')
+    window.setTimeout(() => setFeedback('idle'), 320)
+
     if (index === recycleObjects.length - 1) {
       setWon(true)
       setMessage('¡Los 5 residuos quedaron bien clasificados!')
@@ -453,16 +607,16 @@ function RecycleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
 
   return (
     <GameFrame onBack={onBack} subtitle="Lleva cinco residuos a su contenedor correcto." title="Recicla correctamente">
-      <div className="sort-object">
+      <div className={`sort-object ${feedback === 'wrong' ? 'anim-shake' : feedback === 'correct' ? 'anim-pop' : ''}`} key={index}>
         <span className={`sort-icon sort-${current.material}`}><i /></span>
         <strong>{current.name}</strong>
         <small>{index + 1}/5</small>
       </div>
       <div className="bin-grid">
-        <button className="bin yellow" onClick={() => choose('plastic')} type="button"><span>Envases</span><small>Plástico</small></button>
-        <button className="bin green" onClick={() => choose('glass')} type="button"><span>Vidrio</span><small>Botellas</small></button>
-        <button className="bin blue" onClick={() => choose('paper')} type="button"><span>Papel</span><small>Cartón</small></button>
-        <button className="bin gray" onClick={() => choose('metal')} type="button"><span>Metales</span><small>Latas</small></button>
+        <button className={`bin yellow ${activeBin === 'plastic' ? 'bin-bounce' : ''}`} onClick={() => choose('plastic')} type="button"><span>Envases</span><small>Plástico</small></button>
+        <button className={`bin green ${activeBin === 'glass' ? 'bin-bounce' : ''}`} onClick={() => choose('glass')} type="button"><span>Vidrio</span><small>Botellas</small></button>
+        <button className={`bin blue ${activeBin === 'paper' ? 'bin-bounce' : ''}`} onClick={() => choose('paper')} type="button"><span>Papel</span><small>Cartón</small></button>
+        <button className={`bin gray ${activeBin === 'metal' ? 'bin-bounce' : ''}`} onClick={() => choose('metal')} type="button"><span>Metales</span><small>Latas</small></button>
       </div>
       <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
     </GameFrame>
@@ -481,29 +635,53 @@ function TriviaGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
   const [question, setQuestion] = useState(0)
   const [message, setMessage] = useState('Elige una respuesta.')
   const [won, setWon] = useState(false)
+  const [wrongOption, setWrongOption] = useState<number | null>(null)
+  const [correctOption, setCorrectOption] = useState<number | null>(null)
 
   const answer = (option: number) => {
+    if (won || correctOption !== null) return
     if (option !== questions[question].correct) {
+      setWrongOption(option)
+      window.setTimeout(() => setWrongOption(null), 380)
       setMessage('Esa no es la respuesta. Revisa las opciones e intenta otra vez.')
       return
     }
+
+    setCorrectOption(option)
     if (question === questions.length - 1) {
-      setWon(true)
-      setMessage('¡Todas las respuestas son correctas!')
-      onWin()
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setWon(true)
+        setMessage('¡Todas las respuestas son correctas!')
+        onWin()
+      }, 360)
     } else {
-      setQuestion((value) => value + 1)
       setMessage('¡Correcto! Vamos con la siguiente.')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setQuestion((value) => value + 1)
+      }, 380)
     }
   }
 
   return (
     <GameFrame onBack={onBack} subtitle={`Pregunta ${question + 1} de ${questions.length}`} title="Trivia verde">
       <div className="quiz-progress"><span><i className={`quiz-step-${question + 1}`} /></span><b>{question + 1}/{questions.length}</b></div>
-      <div className="quiz-card">
+      <div className="quiz-card anim-pop" key={question}>
         <strong>{questions[question].question}</strong>
         <div>
-          {questions[question].options.map((option, index) => <button disabled={won} key={option} onClick={() => answer(index)} type="button"><span>{String.fromCharCode(65 + index)}</span>{option}</button>)}
+          {questions[question].options.map((option, index) => (
+            <button
+              className={`${wrongOption === index ? 'option-wrong' : ''} ${correctOption === index ? 'option-correct' : ''}`}
+              disabled={won}
+              key={option}
+              onClick={() => answer(index)}
+              type="button"
+            >
+              <span>{String.fromCharCode(65 + index)}</span>
+              {option}
+            </button>
+          ))}
         </div>
       </div>
       <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
