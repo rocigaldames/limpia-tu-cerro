@@ -10,7 +10,7 @@ type GameProps = {
 }
 
 const foxPhoto =
-  'https://images.unsplash.com/photo-1749486216290-c96118c70b05?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=1080'
+  'https://images.unsplash.com/photo-1749486216290-c96118c70b05?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=600'
 
 function GameFrame({
   title,
