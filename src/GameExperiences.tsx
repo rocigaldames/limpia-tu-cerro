@@ -1,838 +1,881 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import GameExperience, { NewsQuizExperience, type GameId } from './GameExperiences'
-import ValparaisoMap from './ValparaisoMap'
-import { newsArticles } from './newsData'
-import { playSfx, setAmbientEnabled, setSfxEnabled, unlockAudio, type SfxType } from './soundEffects'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { defaultTriviaQuestions, type NewsArticle } from './newsData'
+import { playSfx } from './soundEffects'
 
-type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
-type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings' | 'news-quiz'
+export type GameId = 'match' | 'puzzle' | 'recycle' | 'trivia'
 
-const tabs: { id: Tab; label: string; icon: ReactNode }[] = [
-  { id: 'perfil', label: 'Perfil', icon: <PersonIcon /> },
-  { id: 'juegos', label: 'Juegos', icon: <GameIcon /> },
-  { id: 'inicio', label: 'Inicio', icon: <HomeIcon /> },
-  { id: 'misiones', label: 'Misiones', icon: <ListIcon /> },
-  { id: 'tienda', label: 'Tienda', icon: <CartIcon /> },
-]
+type GameProps = {
+  game: GameId
+  onBack: () => void
+  onWin: () => void
+}
 
-function Icon({
+const foxPhoto =
+  'https://images.unsplash.com/photo-1749486216290-c96118c70b05?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=600'
+
+function GameFrame({
+  title,
+  subtitle,
+  eyebrow = 'Minijuego',
   children,
-  size = 24,
-  className = '',
+  onBack,
 }: {
+  title: string
+  subtitle: string
+  eyebrow?: string
   children: ReactNode
-  size?: number
-  className?: string
+  onBack: () => void
 }) {
   return (
-    <svg
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      height={size}
-      viewBox="0 0 24 24"
-      width={size}
-    >
+    <section className="game-experience" aria-live="polite">
+      <button
+        className="game-back"
+        onClick={() => {
+          playSfx('tap')
+          onBack()
+        }}
+        type="button"
+      >
+        ←
+      </button>
+      <span className="panel-eyebrow">{eyebrow}</span>
+      <strong>{title}</strong>
+      <p>{subtitle}</p>
       {children}
-    </svg>
-  )
-}
-
-function PersonIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="8" r="3.25" stroke="currentColor" strokeWidth="2" />
-      <path d="M5.5 20c.5-4.2 2.7-6.25 6.5-6.25S18 15.8 18.5 20" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
-    </Icon>
-  )
-}
-
-function GameIcon() {
-  return (
-    <Icon>
-      <path d="M8.2 8.4h7.6c3.4 0 5.2 6.3 4.4 9.1-.5 1.8-2.2 2.2-3.4.8l-1.5-1.8H8.7l-1.5 1.8c-1.2 1.4-2.9 1-3.4-.8-.8-2.8 1-9.1 4.4-9.1Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="2" />
-      <path d="M8 11.5v4M6 13.5h4M15.8 12.2h.1M18 14.4h.1" stroke="currentColor" strokeLinecap="round" strokeWidth="1.9" />
-    </Icon>
-  )
-}
-
-function HomeIcon() {
-  return (
-    <Icon>
-      <path d="m4 11 8-6.5 8 6.5v8.5h-6v-5h-4v5H4V11Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="2" />
-    </Icon>
-  )
-}
-
-function ListIcon() {
-  return (
-    <Icon>
-      <rect height="17" rx="2" stroke="currentColor" strokeWidth="2" width="15" x="4.5" y="3.5" />
-      <path d="m8 9 .9.9L10.6 8M12.7 9.2H17M8 14.5l.9.9 1.7-1.9M12.7 14.7H17" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-    </Icon>
-  )
-}
-
-function CartIcon() {
-  return (
-    <Icon>
-      <path d="M3 5h2l1.8 9.1a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L20 8H6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-      <circle cx="9" cy="19" fill="currentColor" r="1.4" />
-      <circle cx="17" cy="19" fill="currentColor" r="1.4" />
-    </Icon>
-  )
-}
-
-function LeafIcon() {
-  return (
-    <Icon className="stat-icon" size={27}>
-      <path d="M20 4.5C12.2 4.2 6.1 7 5.2 12.1c-.7 3.9 3 6.6 6.3 4.7 3.8-2.2 5.4-7.1 8.5-12.3Z" fill="currentColor" />
-      <path d="M4 20c2.3-4.5 6-7.6 11.1-9.4" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
-    </Icon>
-  )
-}
-
-function DropIcon() {
-  return (
-    <Icon className="stat-icon" size={26}>
-      <path d="M12 2.8S5.7 10.4 5.7 15a6.3 6.3 0 0 0 12.6 0C18.3 10.4 12 2.8 12 2.8Z" fill="currentColor" />
-      <path d="M9 16.2c.3 1.3 1.2 2.1 2.5 2.5" stroke="white" strokeLinecap="round" strokeWidth="1.5" />
-    </Icon>
-  )
-}
-
-function StreakIcon() {
-  return (
-    <Icon className="streak-recycle-icon" size={48}>
-      <path d="M11.8 3.2a8.9 8.9 0 0 1 7.4 4.1l1-2.1 1.8 5.6-5.8.5 1.3-1.8A6.9 6.9 0 0 0 12 6.1" fill="rgb(11, 196, 67)" stroke="none" />
-      <path d="M20.2 12.6a8.9 8.9 0 0 1-7.3 8.2l1.4 1.9-5.8-1.2 2.4-5.3 1.2 1.9a6.9 6.9 0 0 0 5.2-5.4" fill="rgb(11, 196, 67)" stroke="none" />
-      <path d="M8 19.9a8.9 8.9 0 0 1-3.1-10.5l-2.4.2 4-4.3 3.9 4.3-2.2-.1A6.9 6.9 0 0 0 9.6 17" fill="rgb(11, 196, 67)" stroke="none" />
-    </Icon>
-  )
-}
-
-function MiniBottleIcon() {
-  return (
-    <Icon size={25}>
-      <path d="M9 3.5h6M10 6h4v3l2.6 3.1v7.4c0 .8-.7 1.5-1.5 1.5H8.9c-.8 0-1.5-.7-1.5-1.5v-7.4L10 9V6Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
-      <path d="M8 14.2h8M9.5 17.2h5" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-    </Icon>
-  )
-}
-
-function PuzzleIcon() {
-  return (
-    <Icon size={25}>
-      <path d="M4 5.5h5.1a2.9 2.9 0 1 1 5.8 0H20v5.1a2.9 2.9 0 1 0 0 5.8v4.1h-5.1a2.9 2.9 0 1 0-5.8 0H4v-5.1a2.9 2.9 0 1 0 0-5.8V5.5Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.8" />
-    </Icon>
-  )
-}
-
-function RecyclingBinIcon() {
-  return (
-    <Icon size={27}>
-      <path d="M6.5 8h11l-1 13h-9l-1-13ZM5 5.5h14M9 5.5V3h6v2.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
-      <path d="m10.1 12 1.7-1.1 1 1.6M14.9 14l-.1 2-1.8.1M10.3 16l-1-1.7 1-1.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.35" />
-    </Icon>
-  )
-}
-
-function HouseScene({
-  onClean,
-  onComplete,
-  purchased,
-}: {
-  onClean: () => void
-  onComplete: () => void
-  purchased: string[]
-}) {
-  const [cleaned, setCleaned] = useState<string[]>([])
-  const houseColor = [...purchased].reverse().find((item) => item.startsWith('color-'))
-  const trash = [
-    { id: 'bottle-1', type: 'bottle', className: 'trash bottle bottle-one', label: 'Botella de plástico' },
-    { id: 'can-1', type: 'can', className: 'trash can can-one', label: 'Lata amarilla' },
-    { id: 'paper-1', type: 'paper', className: 'trash paper paper-one', label: 'Papel arrugado' },
-    { id: 'bag-1', type: 'bag', className: 'trash bag bag-one', label: 'Bolsa de basura' },
-    { id: 'bottle-2', type: 'bottle', className: 'trash bottle bottle-two', label: 'Botella azul' },
-    { id: 'can-2', type: 'can', className: 'trash can can-two', label: 'Lata oxidada' },
-    { id: 'paper-2', type: 'paper', className: 'trash paper paper-two', label: 'Envoltorio' },
-    { id: 'bag-2', type: 'bag', className: 'trash bag bag-two', label: 'Bolsa pequeña' },
-  ]
-
-  const cleanItem = (id: string, type: string) => {
-    if (cleaned.includes(id)) return
-    const nextCleaned = [...cleaned, id]
-    setCleaned(nextCleaned)
-    onClean()
-    if (nextCleaned.length === trash.length) {
-      playSfx('win')
-      onComplete()
-    } else {
-      playSfx(`trash-${type}` as SfxType)
-    }
-  }
-
-  return (
-    <section className={`scene clean-stage-${Math.floor(cleaned.length / 2)}`} aria-label="Casa rodeada de residuos">
-      <div className="cloud cloud-one" />
-      <div className="cloud cloud-two" />
-      <div className="level-chip"><span>Nivel actual</span><strong>1</strong></div>
-      <svg aria-hidden="true" className="hill hill-back" viewBox="0 0 700 190">
-        <path d="M0 125C115 45 190 52 290 118c91-80 206-99 410 15v57H0Z" />
-      </svg>
-      <svg aria-hidden="true" className="hill hill-front" viewBox="0 0 700 180">
-        <path d="M0 89c137-42 226-23 322 38 96-59 207-72 378-14v67H0Z" />
-      </svg>
-
-      <div className="tree">
-        <div className="tree-top tree-top-a" />
-        <div className="tree-top tree-top-b" />
-        <div className="tree-top tree-top-c" />
-        <div className="trunk" />
-      </div>
-
-      <div className="dirt dirt-one"><i /><i /><i /></div>
-      <div className="dirt dirt-two"><i /><i /><i /></div>
-      <div className="dirt dirt-three"><i /><i /></div>
-
-      <div className={`house ${houseColor || ''}`}>
-        <div className="chimney" />
-        <div className="roof" />
-        {purchased.includes('gato') && <span className="roof-cat cat-black" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
-        {purchased.includes('gato-naranjo') && <span className="yard-cat cat-orange" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
-        {purchased.includes('gato-blanco') && <span className="yard-cat cat-white" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
-        <div className="house-body">
-          <span className="wall-stain wall-stain-one" />
-          <span className="wall-stain wall-stain-two" />
-          <span className="wall-crack" />
-          <div className="window">
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="door">
-            <span />
-          </div>
-        </div>
-        {purchased.includes('planta') && <span className="porch-plant"><i /><i /><i /></span>}
-        {purchased.includes('lavanda') && <span className="lavender-pot"><i /><i /><i /></span>}
-        {purchased.includes('flores') && <span className="flower-bed"><i /><i /><i /><i /></span>}
-        {purchased.includes('enredadera') && <span className="wall-vine"><i /><i /><i /><i /></span>}
-        {purchased.includes('lampara') && <span className="garden-lamp"><i /></span>}
-        {purchased.includes('cerca') && <span className="garden-fence"><i /><i /><i /></span>}
-        {purchased.includes('banca') && <span className="garden-bench"><i /><i /></span>}
-        {purchased.includes('casita-ave') && <span className="bird-house"><i /></span>}
-        {purchased.includes('molino') && <span className="pinwheel"><i /><i /><i /><i /></span>}
-        {purchased.includes('felpudo') && <span className="welcome-mat">HOLA</span>}
-        <div className="bush bush-left" />
-        <div className="bush bush-right" />
-      </div>
-      <div className="clean-growth"><i /><i /><i /><i /><i /></div>
-
-      {trash.map((item) => (
-        <button
-          aria-label={`Recoger ${item.label}`}
-          className={`${item.className} ${cleaned.includes(item.id) ? 'is-cleaned' : ''}`}
-          key={item.id}
-          onClick={() => cleanItem(item.id, item.type)}
-          type="button"
-        >
-          <span className="trash-spark">+</span>
-          {item.type === 'bottle' && <span className="bottle-shape"><i /></span>}
-          {item.type === 'can' && <span className="can-shape"><i /></span>}
-          {item.type === 'paper' && <span className="paper-shape" />}
-          {item.type === 'bag' && <span className="bag-shape"><i /></span>}
-        </button>
-      ))}
-
-      <div className="scene-prompt">
-        <span className="prompt-icon"><LeafIcon /></span>
-        <div>
-          <strong>¡Empecemos por casa!</strong>
-          <span>Recoge los residuos del jardín</span>
-        </div>
-        <span className="progress-count">{cleaned.length}/8</span>
-      </div>
     </section>
   )
 }
 
-const panelData: Record<Exclude<Tab, 'inicio'>, { eyebrow: string; title: string; description: string; action: string }> = {
-  perfil: { eyebrow: 'Explorador nivel 1 ', title: 'Tu impacto crece', description: 'Has reciclado 28 objetos y protegido 3 espacios naturales.', action: 'Ver mis logros' },
-  juegos: { eyebrow: 'Minijuegos', title: 'Juega y gana agua', description: 'Supera retos ambientales para conseguir gotas de agua.', action: 'Ver todos los juegos' },
-  misiones: { eyebrow: 'Misiones verdes', title: 'Actúa y gana hojas', description: 'Completa acciones ecológicas para conseguir hojas.', action: 'Ver todas las misiones' },
-  tienda: { eyebrow: 'Personaliza tu hogar', title: 'Tienda ecológica', description: 'Usa tus hojas y gotas para decorar, pintar y llenar de vida tu casa.', action: 'Ver la tienda' },
+const matchShapes = ['bottle', 'can', 'leaf', 'bin'] as const
+type MatchShape = (typeof matchShapes)[number]
+const BOARD_SIZE = 5
+const INITIAL_MOVES = 25
+const scoreGoal = 1000
+
+function randomShape(): MatchShape {
+  return matchShapes[Math.floor(Math.random() * matchShapes.length)]
 }
 
-function FeaturePanel({
-  tab,
-  initialView,
-  onClose,
-  onWaterReward,
-  onAddLeaves,
-  completedMissions,
-  claimedMissions,
-  completeMission,
-  claimMission,
-  rewardClaimed,
-  onClaimReward,
-  onNavigate,
-  leaves,
-  water,
-  purchased,
-  onPurchase,
-  readNewsIds,
-  selectedNewsId,
-  onReadNews,
-  onSelectNewsForQuiz,
-  sound,
-  onToggleSound,
-  music,
-  onToggleMusic,
-}: {
-  tab: Exclude<Tab, 'inicio'>
-  initialView: PanelView
-  onClose: () => void
-  onWaterReward: (amount: number) => void
-  onAddLeaves: (amount: number) => void
-  completedMissions: string[]
-  claimedMissions: string[]
-  completeMission: (title: string, reward: number) => void
-  claimMission: (title: string, reward: number) => void
-  rewardClaimed: boolean
-  onClaimReward: () => void
-  onNavigate: (tab: Tab, view?: PanelView) => void
-  leaves: number
-  water: number
-  purchased: string[]
-  onPurchase: (id: string, cost: number, currency: 'leaves' | 'water') => void
-  readNewsIds: string[]
-  selectedNewsId: string | null
-  onReadNews: (id: string) => void
-  onSelectNewsForQuiz: (id: string) => void
-  sound: boolean
-  onToggleSound: () => void
-  music: boolean
-  onToggleMusic: () => void
-}) {
-  const data = panelData[tab]
-  const [view, setView] = useState<PanelView>(initialView)
-  const [activeGame, setActiveGame] = useState<GameId | null>(null)
-  const [readingNewsId, setReadingNewsId] = useState<string | null>(null)
-  const [gameRuns, setGameRuns] = useState<Record<string, number[]>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('eco-game-runs') || '{}')
-    } catch {
-      return {}
+function findMatchedIndices(items: (MatchShape | null)[]): Set<number> {
+  const matched = new Set<number>()
+
+  for (let row = 0; row < BOARD_SIZE; row += 1) {
+    let col = 0
+    while (col < BOARD_SIZE) {
+      const idx = row * BOARD_SIZE + col
+      const current = items[idx]
+      if (!current) {
+        col += 1
+        continue
+      }
+      let end = col + 1
+      while (end < BOARD_SIZE && items[row * BOARD_SIZE + end] === current) {
+        end += 1
+      }
+      if (end - col >= 3) {
+        for (let k = col; k < end; k += 1) {
+          matched.add(row * BOARD_SIZE + k)
+        }
+      }
+      col = end
     }
-  })
-  const [notifications, setNotifications] = useState(false)
+  }
 
-  const readArticlesList = newsArticles.filter((article) => readNewsIds.includes(article.id))
-  const activeQuizArticle =
-    readArticlesList.find((article) => article.id === selectedNewsId) ??
-    readArticlesList.at(-1) ??
-    null
+  for (let col = 0; col < BOARD_SIZE; col += 1) {
+    let row = 0
+    while (row < BOARD_SIZE) {
+      const idx = row * BOARD_SIZE + col
+      const current = items[idx]
+      if (!current) {
+        row += 1
+        continue
+      }
+      let end = row + 1
+      while (end < BOARD_SIZE && items[end * BOARD_SIZE + col] === current) {
+        end += 1
+      }
+      if (end - row >= 3) {
+        for (let k = row; k < end; k += 1) {
+          matched.add(k * BOARD_SIZE + col)
+        }
+      }
+      row = end
+    }
+  }
 
-  const gameItems = [
-    { id: 'match' as GameId, icon: <MiniBottleIcon />, title: 'Queule crash', detail: 'junta 3 residuos iguales', reward: 3 },
-    { id: 'puzzle' as GameId, icon: <PuzzleIcon />, title: 'Arma el rompecabezas', detail: 'Completa la imagen del zorro', reward: 5 },
-    { id: 'recycle' as GameId, icon: <RecyclingBinIcon />, title: 'Recicla correctamente', detail: 'clasifica en su basurero', reward: 4 },
-    { id: 'trivia' as GameId, icon: <ListIcon />, title: 'Trivia verde', detail: 'Demuestra tu conocimiento', reward: 6 },
-  ]
+  return matched
+}
 
-  const missionItems = [
-    {
-      title: 'Limpia el jardín',
-      detail: 'Recoge 8 residuos',
-      reward: '40',
-      progress: '8/8',
-      target: 'inicio' as Tab,
-      view: undefined,
-    },
-    {
-      title: 'Aprende algo nuevo',
-      detail: readNewsIds.length > 0 ? `Leídas: ${readNewsIds.length}/${newsArticles.length} noticias` : 'Elige y lee una noticia',
-      reward: '25',
-      progress: '1/1',
-      target: 'perfil' as Tab,
-      view: 'news' as PanelView,
-    },
-    {
-      title: 'Demuestra tu conocimiento',
-      detail: activeQuizArticle
-        ? `Cuestionario: ${activeQuizArticle.shortTitle}`
-        : 'Primero lee una noticia',
-      reward: '30',
-      progress: '1/1',
-      target: activeQuizArticle ? ('misiones' as Tab) : ('perfil' as Tab),
-      view: activeQuizArticle ? ('news-quiz' as PanelView) : ('news' as PanelView),
-    },
-  ]
+function hasAnyValidMove(items: MatchShape[]): boolean {
+  for (let i = 0; i < items.length; i += 1) {
+    const row = Math.floor(i / BOARD_SIZE)
+    const col = i % BOARD_SIZE
+    const neighbors: number[] = []
+    if (col < BOARD_SIZE - 1) neighbors.push(i + 1)
+    if (row < BOARD_SIZE - 1) neighbors.push(i + BOARD_SIZE)
 
-  const shopItems = [
-    { id: 'planta', name: 'Planta nativa', detail: 'Para el porche', cost: 120, currency: 'leaves' as const, art: 'plant-art' },
-    { id: 'lampara', name: 'Lámpara solar', detail: 'Ilumina el jardín', cost: 240, currency: 'leaves' as const, art: 'lamp-art' },
-    { id: 'cerca', name: 'Cerca de madera', detail: 'Ordena tu patio', cost: 380, currency: 'leaves' as const, art: 'fence-art' },
-    { id: 'gato', name: 'Gato del tejado', detail: 'Compañero especial', cost: 25, currency: 'water' as const, art: 'cat-art' },
-    { id: 'gato-naranjo', name: 'Gato naranjo', detail: 'Juega en el jardín', cost: 30, currency: 'water' as const, art: 'orange-cat-art' },
-    { id: 'gato-blanco', name: 'Gato blanco', detail: 'Descansa junto a la casa', cost: 30, currency: 'water' as const, art: 'white-cat-art' },
-    { id: 'banca', name: 'Banca reciclada', detail: 'Un rincón para descansar', cost: 460, currency: 'leaves' as const, art: 'bench-art' },
-    { id: 'casita-ave', name: 'Casa para aves', detail: 'Atrae fauna nativa', cost: 520, currency: 'leaves' as const, art: 'birdhouse-art' },
-    { id: 'lavanda', name: 'Maceta de lavanda', detail: 'Flores aromáticas', cost: 180, currency: 'leaves' as const, art: 'lavender-art' },
-    { id: 'flores', name: 'Jardín de flores', detail: 'Colores para el patio', cost: 260, currency: 'leaves' as const, art: 'flowers-art' },
-    { id: 'enredadera', name: 'Enredadera', detail: 'Cubre una pared', cost: 320, currency: 'leaves' as const, art: 'vine-art' },
-    { id: 'molino', name: 'Molino de viento', detail: 'Gira con la brisa', cost: 290, currency: 'leaves' as const, art: 'pinwheel-art' },
-    { id: 'felpudo', name: 'Felpudo de yute', detail: 'Bienvenida natural', cost: 140, currency: 'leaves' as const, art: 'mat-art' },
-    { id: 'color-verde', name: 'Pintura salvia', detail: 'Cambia el color de la casa', cost: 350, currency: 'leaves' as const, art: 'paint-green-art' },
-    { id: 'color-azul', name: 'Pintura océano', detail: 'Cambia el color de la casa', cost: 350, currency: 'leaves' as const, art: 'paint-blue-art' },
-    { id: 'color-rosa', name: 'Pintura coral', detail: 'Cambia el color de la casa', cost: 350, currency: 'leaves' as const, art: 'paint-coral-art' },
-  ]
+    for (const neighbor of neighbors) {
+      if (items[i] === items[neighbor]) continue
+      const copy = [...items]
+      ;[copy[i], copy[neighbor]] = [copy[neighbor], copy[i]]
+      if (findMatchedIndices(copy).size > 0) return true
+    }
+  }
+  return false
+}
 
-  const goBack = () => {
+function createCleanBoard(): MatchShape[] {
+  let board: MatchShape[] = []
+  let attempts = 0
+
+  do {
+    board = Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => randomShape())
+    let matches = findMatchedIndices(board)
+    while (matches.size > 0) {
+      matches.forEach((idx) => {
+        board[idx] = randomShape()
+      })
+      matches = findMatchedIndices(board)
+    }
+    attempts += 1
+  } while (!hasAnyValidMove(board) && attempts < 30)
+
+  return board
+}
+
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
+
+type FloatingPopup = {
+  id: number
+  index: number
+  text: string
+  isCombo: boolean
+}
+
+function MatchGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
+  const [board, setBoard] = useState<MatchShape[]>(() => createCleanBoard())
+  const [selected, setSelected] = useState<number | null>(null)
+  const [message, setMessage] = useState('Desliza o toca dos residuos vecinos para juntar 3 iguales.')
+  const [won, setWon] = useState(false)
+  const [moves, setMoves] = useState(INITIAL_MOVES)
+  const [score, setScore] = useState(0)
+  const [animating, setAnimating] = useState(false)
+
+  const [matchedIndices, setMatchedIndices] = useState<number[]>([])
+  const [droppingIndices, setDroppingIndices] = useState<number[]>([])
+  const [swappingPair, setSwappingPair] = useState<[number, number] | null>(null)
+  const [invalidPair, setInvalidPair] = useState<[number, number] | null>(null)
+  const [floatingPopups, setFloatingPopups] = useState<FloatingPopup[]>([])
+  const [dragOffset, setDragOffset] = useState<{ index: number; dx: number; dy: number } | null>(null)
+
+  const dragStartRef = useRef<{ index: number; x: number; y: number; pointerId: number } | null>(null)
+  const runIdRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1
+    }
+  }, [])
+
+  const isAdjacent = (a: number, b: number) => {
+    const rowA = Math.floor(a / BOARD_SIZE)
+    const colA = a % BOARD_SIZE
+    const rowB = Math.floor(b / BOARD_SIZE)
+    const colB = b % BOARD_SIZE
+    return Math.abs(rowA - rowB) + Math.abs(colA - colB) === 1
+  }
+
+  const spawnPopup = (index: number, text: string, isCombo: boolean) => {
+    const id = Date.now() + Math.random()
+    setFloatingPopups((prev) => [...prev, { id, index, text, isCombo }])
+    window.setTimeout(() => {
+      setFloatingPopups((prev) => prev.filter((item) => item.id !== id))
+    }, 850)
+  }
+
+  const resetGame = () => {
     playSfx('tap')
-    if (view === 'news' && readingNewsId) {
-      setReadingNewsId(null)
+    runIdRef.current += 1
+    setBoard(createCleanBoard())
+    setSelected(null)
+    setMoves(INITIAL_MOVES)
+    setScore(0)
+    setWon(false)
+    setAnimating(false)
+    setMatchedIndices([])
+    setDroppingIndices([])
+    setSwappingPair(null)
+    setInvalidPair(null)
+    setFloatingPopups([])
+    setDragOffset(null)
+    setMessage('Desliza o toca dos residuos vecinos para juntar 3 iguales.')
+  }
+
+  const runCascadeSequence = async (
+    startBoard: MatchShape[],
+    startingScore: number,
+    remainingMoves: number,
+    runId: number,
+  ) => {
+    let currentBoard = [...startBoard]
+    let accumulatedScore = startingScore
+    let cascadeStep = 0
+
+    while (true) {
+      const matches = findMatchedIndices(currentBoard)
+      if (matches.size === 0) break
+
+      cascadeStep += 1
+      playSfx('match', cascadeStep)
+
+      const matchList = Array.from(matches)
+      const extraTiles = Math.max(0, matchList.length - 3)
+      const pts = (100 + extraTiles * 30) * cascadeStep
+      accumulatedScore += pts
+
+      const anchorIndex = matchList[Math.floor(matchList.length / 2)]
+      setMatchedIndices(matchList)
+      setScore(accumulatedScore)
+      spawnPopup(
+        anchorIndex,
+        cascadeStep > 1 ? `+${pts} ¡Combo x${cascadeStep}!` : `+${pts}`,
+        cascadeStep > 1,
+      )
+
+      await wait(290)
+      if (runIdRef.current !== runId) return
+
+      const nextBoard: MatchShape[] = [...currentBoard]
+      const newDropping: number[] = []
+
+      for (let col = 0; col < BOARD_SIZE; col += 1) {
+        const surviving: { shape: MatchShape; fromRow: number }[] = []
+        for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
+          const idx = row * BOARD_SIZE + col
+          if (!matches.has(idx)) {
+            surviving.push({ shape: currentBoard[idx], fromRow: row })
+          }
+        }
+
+        for (let row = BOARD_SIZE - 1; row >= 0; row -= 1) {
+          const targetIdx = row * BOARD_SIZE + col
+          const item = surviving[BOARD_SIZE - 1 - row]
+          if (item) {
+            nextBoard[targetIdx] = item.shape
+            if (item.fromRow !== row) newDropping.push(targetIdx)
+          } else {
+            nextBoard[targetIdx] = randomShape()
+            newDropping.push(targetIdx)
+          }
+        }
+      }
+
+      setMatchedIndices([])
+      setBoard(nextBoard)
+      setDroppingIndices(newDropping)
+
+      await wait(290)
+      if (runIdRef.current !== runId) return
+
+      setDroppingIndices([])
+      currentBoard = nextBoard
+    }
+
+    if (!hasAnyValidMove(currentBoard)) {
+      const reshuffledBoard = createCleanBoard()
+      setBoard(reshuffledBoard)
+      setDroppingIndices(Array.from({ length: BOARD_SIZE * BOARD_SIZE }, (_, i) => i))
+      await wait(280)
+      if (runIdRef.current !== runId) return
+      setDroppingIndices([])
+    }
+
+    if (accumulatedScore >= scoreGoal) {
+      setWon(true)
+      setMessage(`¡Meta alcanzada con ${accumulatedScore.toLocaleString('es-CL')} puntos!`)
+      playSfx('win')
+      onWin()
+    } else if (remainingMoves === 0) {
+      playSfx('invalid')
+      setMessage('¡Se acabaron los movimientos! Pulsa reintentar para jugar de nuevo.')
+    } else if (cascadeStep > 1) {
+      setMessage(`¡Increíble combo x${cascadeStep}! Sigue combinando.`)
+    } else {
+      setMessage('¡Bien! Busca la siguiente combinación.')
+    }
+
+    setAnimating(false)
+  }
+
+  const attemptSwap = async (fromIndex: number, toIndex: number) => {
+    if (won || moves <= 0 || animating || !isAdjacent(fromIndex, toIndex)) return
+
+    const currentRunId = ++runIdRef.current
+    setAnimating(true)
+    setSelected(null)
+    setDragOffset(null)
+
+    const swapped = [...board]
+    ;[swapped[fromIndex], swapped[toIndex]] = [swapped[toIndex], swapped[fromIndex]]
+
+    const firstMatches = findMatchedIndices(swapped)
+
+    if (firstMatches.size === 0) {
+      playSfx('invalid')
+      setBoard(swapped)
+      setInvalidPair([fromIndex, toIndex])
+      setMessage('Ese intercambio no junta 3 iguales. ¡Prueba otra pieza!')
+      await wait(330)
+      if (runIdRef.current !== currentRunId) return
+      setBoard(board)
+      setInvalidPair(null)
+      setAnimating(false)
       return
     }
-    setView(view === 'map' || view === 'news' || view === 'settings' ? 'extras' : 'main')
+
+    playSfx('swap')
+    const nextMoves = moves - 1
+    setMoves(nextMoves)
+    setBoard(swapped)
+    setSwappingPair([fromIndex, toIndex])
+
+    await wait(160)
+    if (runIdRef.current !== currentRunId) return
+    setSwappingPair(null)
+
+    await runCascadeSequence(swapped, score, nextMoves, currentRunId)
   }
 
-  const allMissionsComplete = completedMissions.length === missionItems.length
-
-  const getGameStatus = (id: GameId) => {
-    const now = Date.now()
-    const today = new Date().toDateString()
-    const runsToday = (gameRuns[id] || []).filter((time) => new Date(time).toDateString() === today)
-    if (runsToday.length >= 3) return { available: false, label: 'Límite diario' }
-    const lastRun = runsToday.at(-1)
-    if (lastRun && now - lastRun < 60 * 60 * 1000) {
-      const minutes = Math.ceil((60 * 60 * 1000 - (now - lastRun)) / 60000)
-      return { available: false, label: `${minutes} min` }
+  const handleTileClick = (index: number) => {
+    if (won || moves <= 0 || animating) return
+    if (selected === null) {
+      playSfx('tap')
+      setSelected(index)
+      return
     }
-    return { available: true, label: `${runsToday.length}/3 hoy` }
+    if (selected === index) {
+      playSfx('tap')
+      setSelected(null)
+      return
+    }
+    if (isAdjacent(selected, index)) {
+      attemptSwap(selected, index)
+    } else {
+      playSfx('tap')
+      setSelected(index)
+    }
   }
 
-  const finishGame = (id: GameId, reward: number) => {
-    const next = { ...gameRuns, [id]: [...(gameRuns[id] || []), Date.now()] }
-    setGameRuns(next)
-    localStorage.setItem('eco-game-runs', JSON.stringify(next))
-    onWaterReward(reward)
+  const moveByDirection = (direction: 'up' | 'down' | 'left' | 'right', from = selected) => {
+    if (from === null || won || moves <= 0 || animating) return
+    const row = Math.floor(from / BOARD_SIZE)
+    const col = from % BOARD_SIZE
+    if (
+      (direction === 'up' && row === 0) ||
+      (direction === 'down' && row === BOARD_SIZE - 1) ||
+      (direction === 'left' && col === 0) ||
+      (direction === 'right' && col === BOARD_SIZE - 1)
+    ) {
+      playSfx('invalid')
+      setMessage('No puedes mover esa pieza fuera del tablero.')
+      return
+    }
+    const offset =
+      direction === 'up' ? -BOARD_SIZE : direction === 'down' ? BOARD_SIZE : direction === 'left' ? -1 : 1
+    attemptSwap(from, from + offset)
   }
 
-  if (view === 'news-quiz') {
-    return (
-      <NewsQuizExperience
-        onBack={() => {
-          setView('main')
-          if (tab !== 'misiones') onNavigate('misiones', 'main')
-        }}
-        onSelectArticle={onSelectNewsForQuiz}
-        onWin={() => completeMission('Demuestra tu conocimiento', 30)}
-        readArticles={readArticlesList}
-        selectedArticleId={selectedNewsId}
-      />
-    )
+  const handlePointerDown = (index: number, e: React.PointerEvent<HTMLButtonElement>) => {
+    if (won || moves <= 0 || animating) return
+    dragStartRef.current = { index, x: e.clientX, y: e.clientY, pointerId: e.pointerId }
   }
 
-  if (tab === 'juegos' && activeGame) {
-    const game = gameItems.find((item) => item.id === activeGame)!
-    return (
-      <GameExperience
-        game={activeGame}
-        onBack={() => setActiveGame(null)}
-        onWin={() => finishGame(activeGame, game.reward)}
-      />
-    )
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const start = dragStartRef.current
+    if (!start || start.pointerId !== e.pointerId || won || moves <= 0 || animating) return
+
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    const triggerThreshold = 24
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      const clampedX = Math.max(-16, Math.min(16, dx * 0.65))
+      setDragOffset({ index: start.index, dx: clampedX, dy: 0 })
+      if (Math.abs(dx) >= triggerThreshold) {
+        dragStartRef.current = null
+        setDragOffset(null)
+        moveByDirection(dx > 0 ? 'right' : 'left', start.index)
+      }
+    } else {
+      const clampedY = Math.max(-16, Math.min(16, dy * 0.65))
+      setDragOffset({ index: start.index, dx: 0, dy: clampedY })
+      if (Math.abs(dy) >= triggerThreshold) {
+        dragStartRef.current = null
+        setDragOffset(null)
+        moveByDirection(dy > 0 ? 'down' : 'up', start.index)
+      }
+    }
   }
 
-  if (tab === 'perfil' && view !== 'main') {
-    const currentArticle = newsArticles.find((article) => article.id === readingNewsId) ?? null
-
-    return (
-      <section className="feature-panel profile-detail" aria-live="polite">
-        <button aria-label="Volver" className="back-panel" onClick={goBack} type="button">←</button>
-        <button aria-label="Cerrar" className="close-panel" onClick={() => { playSfx('tap'); onClose() }} type="button">×</button>
-        {view === 'extras' && (
-          <>
-            <span className="panel-eyebrow">Herramientas para valparaiso</span>
-            <strong>&nbsp;&nbsp;</strong>
-            <p>Revisa tu impacto y descubre nuevas formas de cuidar tu entorno.</p>
-            <div className="profile-menu">
-              <button onClick={() => { playSfx('tap'); setView('map') }} type="button"><span className="menu-art map-art" /><span><strong>Mapa</strong><small>Lugares limpios cercanos</small></span><b>→</b></button>
-              <button onClick={() => { playSfx('tap'); setView('news') }} type="button"><span className="menu-art news-art" /><span><strong>Noticias</strong><small>Actualidad ambiental ({readNewsIds.length}/{newsArticles.length})</small></span><b>→</b></button>
-              <button onClick={() => { playSfx('tap'); setView('settings') }} type="button"><span className="menu-art settings-art" /><span><strong>Ajustes</strong><small>Sonido y preferencias</small></span><b>→</b></button>
-            </div>
-          </>
-        )}
-        {view === 'map' && (
-          <>
-            <span className="panel-eyebrow">Mapa</span>
-            <strong>Valparaíso limpio</strong>
-            <ValparaisoMap onVisitPoint={() => onAddLeaves(15)} />
-          </>
-        )}
-        {view === 'news' && !currentArticle && (
-          <>
-            <span className="panel-eyebrow">Noticias · Aprende algo nuevo</span>
-            <strong>Elige una noticia</strong>
-            <p>Lee cualquiera de estas noticias y luego responde su cuestionario en <b>Demuestra tu conocimiento</b>.</p>
-            <div className="news-list">
-              {newsArticles.map((article) => {
-                const isRead = readNewsIds.includes(article.id)
-                const isSelectedForQuiz = activeQuizArticle?.id === article.id
-                return (
-                  <article className={`news-item-card ${isSelectedForQuiz ? 'is-selected' : ''}`} key={article.id}>
-                    <div className="news-item-top">
-                      <span className={`news-badge badge-${article.coverType}`}>{article.category}</span>
-                      <small>{article.readTime}</small>
-                    </div>
-                    <strong>{article.title}</strong>
-                    <p>{article.summary}</p>
-                    <div className="news-item-actions">
-                      <button
-                        className="read-news-btn"
-                        onClick={() => {
-                          playSfx('tap')
-                          setReadingNewsId(article.id)
-                          onReadNews(article.id)
-                        }}
-                        type="button"
-                      >
-                        {isRead ? 'Volver a leer' : 'Leer noticia'}
-                      </button>
-                      {isRead && (
-                        <button
-                          className="quiz-from-news-btn"
-                          onClick={() => {
-                            playSfx('tap')
-                            onSelectNewsForQuiz(article.id)
-                            onNavigate('misiones', 'news-quiz')
-                          }}
-                          type="button"
-                        >
-                          Ir al cuestionario →
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          </>
-        )}
-        {view === 'news' && currentArticle && (
-          <>
-            <span className="panel-eyebrow">{currentArticle.category} · {currentArticle.readTime}</span>
-            <strong>{currentArticle.title}</strong>
-            <article className="news-reader-card">
-              <span className={`news-cover cover-${currentArticle.coverType}`}>
-                {currentArticle.coverType === 'water' ? <DropIcon /> : <LeafIcon />}
-              </span>
-              {currentArticle.content.map((paragraph, idx) => (
-                <p key={idx}>{paragraph}</p>
-              ))}
-              <div className="reader-actions">
-                <button
-                  className="primary-quiz-btn"
-                  onClick={() => {
-                    playSfx('tap')
-                    onSelectNewsForQuiz(currentArticle.id)
-                    onNavigate('misiones', 'news-quiz')
-                  }}
-                  type="button"
-                >
-                  Responder cuestionario de esta noticia →
-                </button>
-                <button
-                  className="secondary-link-btn"
-                  onClick={() => window.open(currentArticle.url, '_blank', 'noopener,noreferrer')}
-                  type="button"
-                >
-                  Abrir fuente original ↗
-                </button>
-              </div>
-            </article>
-          </>
-        )}
-        {view === 'settings' && (
-          <>
-            <span className="panel-eyebrow">Ajustes</span>
-            <strong>Tu experiencia</strong>
-            <p>Configura el juego a tu manera.</p>
-            <div className="settings-list">
-              <button onClick={onToggleSound} type="button"><span>Sonidos del juego<small>Efectos y recompensas</small></span><i className={sound ? 'toggle on' : 'toggle'} /></button>
-              <button onClick={onToggleMusic} type="button"><span>Música ambiental<small>Sonidos de la naturaleza</small></span><i className={music ? 'toggle on' : 'toggle'} /></button>
-              <button onClick={() => { playSfx('tap'); setNotifications(!notifications) }} type="button"><span>Recordatorios<small>Misiones y racha diaria</small></span><i className={notifications ? 'toggle on' : 'toggle'} /></button>
-            </div>
-          </>
-        )}
-      </section>
-    )
+  const handlePointerEnd = () => {
+    dragStartRef.current = null
+    setDragOffset(null)
   }
+
+  const outOfMoves = !won && moves === 0
 
   return (
-    <section className={`feature-panel panel-${tab}`} aria-live="polite">
-      <button aria-label="Volver al inicio" className="close-panel" onClick={() => { playSfx('tap'); onClose() }} type="button">×</button>
-      <span className="panel-eyebrow">{data.eyebrow}</span>
-      <strong>{data.title}</strong>
-      <p>{data.description}</p>
-      {tab === 'perfil' && (
-        <>
-          <div className="profile-summary">
-            <span className="profile-avatar">M</span>
-            <div><strong>Matias</strong><small>Ecoexplorador · Nivel 1 </small></div>
-          </div>
-          <div className="profile-stats">
-            <span><strong>28</strong><small>residuos</small></span>
-            <span><strong>3</strong><small>lugares</small></span>
-            <span><strong>7</strong><small>días de racha</small></span>
-          </div>
-          <div className="impact-progress"><span><b className="impact-fill" /></span><small>70% para alcanzar el nivel 2 </small></div>
-        </>
-      )}
-      {tab === 'juegos' && (
-        <div className="reward-list">
-          {gameItems.map((item) => (
+    <GameFrame
+      onBack={onBack}
+      subtitle={`Desliza o toca residuos vecinos para llegar a ${scoreGoal.toLocaleString('es-CL')} puntos.`}
+      title="Queule crash"
+    >
+      <div className="match-header">
+        <span><small>Movimientos</small><strong>{moves}</strong></span>
+        <span><small>Puntaje</small><strong>{score.toLocaleString('es-CL')}</strong></span>
+        <span><small>Meta</small><strong>{scoreGoal.toLocaleString('es-CL')}</strong></span>
+      </div>
+      <div className="score-progress">
+        <span>
+          {Array.from({ length: 10 }, (_, index) => (
+            <i className={index < Math.min(10, Math.floor(score / 100)) ? 'filled' : ''} key={index} />
+          ))}
+        </span>
+        <b>{Math.min(100, Math.round((score / scoreGoal) * 100))}%</b>
+      </div>
+      <div className={`match-board ${won ? 'board-won' : ''}`} style={{ touchAction: 'none' }}>
+        {board.map((item, index) => {
+          const isMatched = matchedIndices.includes(index)
+          const isDropping = droppingIndices.includes(index)
+          const isSwapping = swappingPair?.includes(index) ?? false
+          const isInvalid = invalidPair?.includes(index) ?? false
+          const isDragging = dragOffset?.index === index
+
+          const classes = [
+            `match-${item}`,
+            selected === index ? 'selected' : '',
+            isMatched ? 'is-matched' : '',
+            isDropping ? 'is-dropping' : '',
+            isSwapping ? 'is-swapping' : '',
+            isInvalid ? 'is-invalid' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+
+          return (
             <button
-              className="reward-card game-card"
-              disabled={!getGameStatus(item.id).available}
-              key={item.title}
+              aria-label={`Objeto ${item}`}
+              className={classes}
+              key={`${index}-${item}`}
+              onClick={() => handleTileClick(index)}
+              onPointerCancel={handlePointerEnd}
+              onPointerDown={(e) => handlePointerDown(index, e)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              style={
+                isDragging && dragOffset
+                  ? { transform: `translate(${dragOffset.dx}px, ${dragOffset.dy}px) scale(1.07)`, zIndex: 5 }
+                  : undefined
+              }
+              type="button"
+            >
+              <i />
+            </button>
+          )
+        })}
+
+        {floatingPopups.map((popup) => (
+          <span
+            className={`floating-score-popup ${popup.isCombo ? 'is-combo' : ''}`}
+            key={popup.id}
+            style={{
+              left: `${(popup.index % BOARD_SIZE) * 20 + 10}%`,
+              top: `${Math.floor(popup.index / BOARD_SIZE) * 20 + 10}%`,
+            }}
+          >
+            {popup.text}
+          </span>
+        ))}
+      </div>
+      <div className="direction-pad">
+        <button aria-label="Mover arriba" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('up')} type="button">↑</button>
+        <button aria-label="Mover izquierda" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('left')} type="button">←</button>
+        <button aria-label="Mover abajo" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('down')} type="button">↓</button>
+        <button aria-label="Mover derecha" disabled={selected === null || outOfMoves || won || animating} onClick={() => moveByDirection('right')} type="button">→</button>
+      </div>
+      <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
+      {outOfMoves && (
+        <button className="retry-game-btn" onClick={resetGame} type="button">
+          Volver a intentar
+        </button>
+      )}
+    </GameFrame>
+  )
+}
+
+const animalPhotos = [
+  { id: 'culpeo', name: 'Zorro culpeo', image: foxPhoto, credit: 'Diego Marín' },
+  { id: 'guanaco', name: 'Guanaco patagónico', image: 'https://images.unsplash.com/photo-1782333052810-6e9b58102975?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=600', credit: 'Rafael Peier' },
+  { id: 'pudu', name: 'Ciervo del bosque', image: 'https://images.unsplash.com/photo-1544028895-15df7c485276?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixlib=rb-4.1.0&q=80&w=600', credit: 'Mariana Proença' },
+]
+
+function PuzzleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
+  const [animal, setAnimal] = useState<(typeof animalPhotos)[number] | null>(null)
+  const [pieces, setPieces] = useState([1, 0, 2, 3, 4, 5, 7, 6, 8, 9, 11, 10])
+  const [selected, setSelected] = useState<number | null>(null)
+  const [justSwapped, setJustSwapped] = useState<number[]>([])
+  const [won, setWon] = useState(false)
+
+  const selectPiece = (index: number) => {
+    if (won) return
+    if (selected === null) {
+      playSfx('tap')
+      setSelected(index)
+      return
+    }
+    if (selected === index) {
+      playSfx('tap')
+      setSelected(null)
+      return
+    }
+    const next = [...pieces]
+    ;[next[selected], next[index]] = [next[index], next[selected]]
+    setPieces(next)
+    setJustSwapped([selected, index])
+    window.setTimeout(() => setJustSwapped([]), 280)
+    setSelected(null)
+    if (next.every((piece, position) => piece === position)) {
+      setWon(true)
+      playSfx('win')
+      onWin()
+    } else {
+      playSfx('puzzle')
+    }
+  }
+
+  if (!animal) {
+    return (
+      <GameFrame onBack={onBack} subtitle="Elige una especie para armar su rompecabezas de 12 piezas." title="Fauna nativa">
+        <div className="animal-gallery">
+          {animalPhotos.map((option) => (
+            <button
+              key={option.id}
               onClick={() => {
                 playSfx('tap')
-                setActiveGame(item.id)
+                setAnimal(option)
               }}
               type="button"
             >
-              <span className="item-number">{item.icon}</span>
-              <span className="item-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>
-              <span className="item-reward water-reward"><DropIcon />{getGameStatus(item.id).available ? `+${item.reward}` : getGameStatus(item.id).label}</span>
+              <img alt={option.name} src={option.image} />
+              <span><strong>{option.name}</strong><small>12 piezas</small></span>
             </button>
           ))}
         </div>
-      )}
-      {tab === 'misiones' && (
-        <>
-          <div className="reward-list">
-            {missionItems.map((item) => {
-              const complete = completedMissions.includes(item.title)
-              const claimed = claimedMissions.includes(item.title)
-              return (
-                <button
-                  className={`reward-card mission-card ${complete && !claimed ? 'claim-ready' : ''}`}
-                  disabled={claimed}
-                  key={item.title}
-                  onClick={() =>
-                    complete
-                      ? claimMission(item.title, Number(item.reward))
-                      : onNavigate(item.target, item.view)
-                  }
-                  type="button"
-                >
-                  <span className={`mission-check ${complete ? 'checked' : ''}`} />
-                  <span className="item-copy"><strong>{item.title}</strong><small>{item.detail} · {complete ? item.progress : item.progress.replace(/^[^/]+/, '0')}</small></span>
-                  <span className="item-reward leaf-reward"><LeafIcon />{claimed ? 'Cobrada' : complete ? `Reclamar +${item.reward}` : `+${item.reward}`}</span>
-                </button>
-              )
-            })}
-          </div>
-          <div className={`mission-bonus ${allMissionsComplete ? 'ready' : ''}`}>
-            <span className="bonus-drop"><DropIcon /></span>
-            <span><strong>Recompensa semanal</strong><small>Completa las 3 misiones</small></span>
-            <button disabled={!allMissionsComplete || rewardClaimed} onClick={onClaimReward} type="button">{rewardClaimed ? 'Canjeada' : '+100'}</button>
-          </div>
-        </>
-      )}
-      {tab === 'tienda' && (
-        <div className="shop-grid">
-          {shopItems.map((item) => {
-            const owned = purchased.includes(item.id)
-            const reusable = item.id.startsWith('color-')
-            const canBuy = item.currency === 'leaves' ? leaves >= item.cost : water >= item.cost
-            return (
-              <button disabled={(owned && !reusable) || (!owned && !canBuy)} key={item.id} onClick={() => onPurchase(item.id, item.cost, item.currency)} type="button">
-                <span className={`shop-art ${item.art}`}><i /><i /></span>
-                <span className="shop-copy"><strong>{item.name}</strong><small>{item.detail}</small></span>
-                <span className={`shop-price ${item.currency}`}>{item.currency === 'leaves' ? <LeafIcon /> : <DropIcon />}{owned ? reusable ? 'Aplicar' : 'Comprado' : item.cost}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
-      {tab === 'perfil' && <button className="panel-action" onClick={() => { playSfx('tap'); setView('extras') }} type="button">Ver mis logros<span>→</span></button>}
-    </section>
-  )
-}
-
-export default function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('inicio')
-  const [panelView, setPanelView] = useState<PanelView>('main')
-  const [leaves, setLeaves] = useState(1240)
-  const [water, setWater] = useState(36)
-  const [completedMissions, setCompletedMissions] = useState<string[]>([])
-  const [claimedMissions, setClaimedMissions] = useState<string[]>([])
-  const [rewardClaimed, setRewardClaimed] = useState(false)
-  const [purchased, setPurchased] = useState<string[]>([])
-  const [readNewsIds, setReadNewsIds] = useState<string[]>([])
-  const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null)
-  const [sound, setSound] = useState(true)
-  const [music, setMusic] = useState(true)
-
-  useEffect(() => {
-    setSfxEnabled(sound)
-  }, [sound])
-
-  useEffect(() => {
-    setAmbientEnabled(music)
-  }, [music])
-
-  const completeMission = (title: string, _reward: number) => {
-    if (completedMissions.includes(title)) return
-    setCompletedMissions((missions) => [...missions, title])
-  }
-
-  const claimMission = (title: string, reward: number) => {
-    if (!completedMissions.includes(title) || claimedMissions.includes(title)) return
-    playSfx('win')
-    setClaimedMissions((missions) => [...missions, title])
-    setLeaves((value) => value + reward)
-  }
-
-  const navigate = (tab: Tab, view: PanelView = 'main') => {
-    playSfx('tap')
-    setPanelView(view)
-    setActiveTab(tab)
-  }
-
-  const handleReadNews = (id: string) => {
-    setReadNewsIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
-    setSelectedNewsId(id)
-    completeMission('Aprende algo nuevo', 25)
-  }
-
-  const purchase = (id: string, cost: number, currency: 'leaves' | 'water') => {
-    if (purchased.includes(id)) {
-      if (id.startsWith('color-')) {
-        playSfx('buy')
-        setPurchased((items) => [...items.filter((item) => item !== id), id])
-      }
-      return
-    }
-    if (currency === 'leaves') {
-      if (leaves < cost) return
-      setLeaves((value) => value - cost)
-    } else {
-      if (water < cost) return
-      setWater((value) => value - cost)
-    }
-    playSfx(id.startsWith('gato') ? 'cat' : 'buy')
-    setPurchased((items) => [...items, id])
+      </GameFrame>
+    )
   }
 
   return (
-    <main className="app-shell" onPointerDown={unlockAudio}>
-      <div className="game">
-        <header className="topbar">
-          <div className="brand" aria-label="Ecoaventura">
-            <span className="brand-mark"><LeafIcon /></span>
-            <span>Eco<span>aventura</span></span>
-          </div>
-
-          <div className="status-group">
-            <div className="currency leaf-currency" title="Hojas">
-              <LeafIcon />
-              <strong>{leaves.toLocaleString('es-ES')}</strong>
-              <button aria-label="Conseguir más hojas" onClick={() => playSfx('tap')} type="button">+</button>
-            </div>
-            <div className="currency water-currency" title="Gotas de agua">
-              <DropIcon />
-              <strong>{water}</strong>
-              <button aria-label="Conseguir más agua" onClick={() => playSfx('tap')} type="button">+</button>
-            </div>
-          </div>
-
-          <div className="streak" title="Racha de 7 días">
-            <div className="streak-ring">
-              <StreakIcon />
-              <strong>7</strong>
-            </div>
-            <span>días</span>
-          </div>
-        </header>
-
-        <div className="welcome">
-          <span>Buenos días, MATIAS</span>
-          <strong>LIMPIA TU CERRO</strong>
-        </div>
-
-        <HouseScene
-          onClean={() => setLeaves((value) => value + 5)}
-          onComplete={() => completeMission('Limpia el jardín', 40)}
-          purchased={purchased}
-        />
-        {activeTab !== 'inicio' && (
-          <FeaturePanel
-            claimedMissions={claimedMissions}
-            claimMission={claimMission}
-            completeMission={completeMission}
-            completedMissions={completedMissions}
-            initialView={panelView}
-            key={`${activeTab}-${panelView}`}
-            leaves={leaves}
-            music={music}
-            onAddLeaves={(amount) => setLeaves((value) => value + amount)}
-            onClaimReward={() => {
-              if (completedMissions.length === 3 && !rewardClaimed) {
-                playSfx('win')
-                setWater((value) => value + 100)
-                setRewardClaimed(true)
-              }
-            }}
-            onClose={() => setActiveTab('inicio')}
-            onNavigate={navigate}
-            onPurchase={purchase}
-            onReadNews={handleReadNews}
-            onSelectNewsForQuiz={(id) => setSelectedNewsId(id)}
-            onToggleMusic={() => {
-              playSfx('tap')
-              setMusic((value) => !value)
-            }}
-            onToggleSound={() => {
-              const next = !sound
-              setSound(next)
-              if (next) {
-                setSfxEnabled(true)
-                playSfx('correct')
-              }
-            }}
-            onWaterReward={(amount) => setWater((value) => value + amount)}
-            purchased={purchased}
-            readNewsIds={readNewsIds}
-            rewardClaimed={rewardClaimed}
-            selectedNewsId={selectedNewsId}
-            sound={sound}
-            tab={activeTab}
-            water={water}
+    <GameFrame onBack={onBack} subtitle="Intercambia dos piezas hasta reconstruir la imagen." title={animal.name}>
+      <button
+        className="change-animal"
+        onClick={() => {
+          playSfx('tap')
+          setAnimal(null)
+          setPieces([1, 0, 2, 3, 4, 5, 7, 6, 8, 9, 11, 10])
+          setSelected(null)
+          setWon(false)
+        }}
+        type="button"
+      >
+        Cambiar animal
+      </button>
+      <div className={`puzzle-board ${won ? 'complete' : ''}`}>
+        {pieces.map((piece, index) => (
+          <button
+            aria-label={`Pieza ${piece + 1}`}
+            className={`puzzle-piece piece-${piece} ${selected === index ? 'selected' : ''} ${justSwapped.includes(index) ? 'swapped-pop' : ''}`}
+            key={`${index}-${piece}`}
+            onClick={() => selectPiece(index)}
+            style={{ backgroundImage: `url("${animal.image}")` }}
+            type="button"
           />
-        )}
+        ))}
+      </div>
+      <div className="photo-credit">{animal.name} · Foto de {animal.credit} en Unsplash</div>
+      <p className={won ? 'game-message success' : 'game-message'}>{won ? '¡Rompecabezas completado!' : selected === null ? 'Elige la primera pieza.' : 'Ahora elige dónde intercambiarla.'}</p>
+    </GameFrame>
+  )
+}
 
-        <nav aria-label="Navegación principal" className="bottom-nav">
-          {tabs.map((tab) => (
+const recycleObjects = [
+  { name: 'Botella plástica', material: 'plastic', explanation: 'El plástico debe ir al contenedor amarillo.' },
+  { name: 'Frasco de vidrio', material: 'glass', explanation: 'El vidrio limpio se deposita en el contenedor verde.' },
+  { name: 'Lata de bebida', material: 'metal', explanation: 'Las latas van al contenedor amarillo junto a envases.' },
+  { name: 'Periódico', material: 'paper', explanation: 'El papel seco corresponde al contenedor azul.' },
+  { name: 'Caja de cartón', material: 'paper', explanation: 'Aplana el cartón y llévalo al contenedor azul.' },
+]
+
+function RecycleGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
+  const [index, setIndex] = useState(0)
+  const [message, setMessage] = useState('Selecciona el contenedor correcto.')
+  const [won, setWon] = useState(false)
+  const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle')
+  const [activeBin, setActiveBin] = useState<string | null>(null)
+  const current = recycleObjects[index]
+
+  const choose = (material: string) => {
+    if (won) return
+    setActiveBin(material)
+    window.setTimeout(() => setActiveBin(null), 320)
+
+    if (material !== current.material) {
+      playSfx('invalid')
+      setFeedback('wrong')
+      window.setTimeout(() => setFeedback('idle'), 350)
+      setMessage(current.explanation)
+      return
+    }
+
+    setFeedback('correct')
+    window.setTimeout(() => setFeedback('idle'), 320)
+
+    if (index === recycleObjects.length - 1) {
+      playSfx('win')
+      setWon(true)
+      setMessage('¡Los 5 residuos quedaron bien clasificados!')
+      onWin()
+    } else {
+      playSfx('bin')
+      setIndex((value) => value + 1)
+      setMessage('¡Correcto! Continúa con el siguiente.')
+    }
+  }
+
+  return (
+    <GameFrame onBack={onBack} subtitle="Lleva cinco residuos a su contenedor correcto." title="Recicla correctamente">
+      <div className={`sort-object ${feedback === 'wrong' ? 'anim-shake' : feedback === 'correct' ? 'anim-pop' : ''}`} key={index}>
+        <span className={`sort-icon sort-${current.material}`}><i /></span>
+        <strong>{current.name}</strong>
+        <small>{index + 1}/5</small>
+      </div>
+      <div className="bin-grid">
+        <button className={`bin yellow ${activeBin === 'plastic' ? 'bin-bounce' : ''}`} onClick={() => choose('plastic')} type="button"><span>Envases</span><small>Plástico</small></button>
+        <button className={`bin green ${activeBin === 'glass' ? 'bin-bounce' : ''}`} onClick={() => choose('glass')} type="button"><span>Vidrio</span><small>Botellas</small></button>
+        <button className={`bin blue ${activeBin === 'paper' ? 'bin-bounce' : ''}`} onClick={() => choose('paper')} type="button"><span>Papel</span><small>Cartón</small></button>
+        <button className={`bin gray ${activeBin === 'metal' ? 'bin-bounce' : ''}`} onClick={() => choose('metal')} type="button"><span>Metales</span><small>Latas</small></button>
+      </div>
+      <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
+    </GameFrame>
+  )
+}
+
+function TriviaGame({ onBack, onWin }: Omit<GameProps, 'game'>) {
+  const [question, setQuestion] = useState(0)
+  const [message, setMessage] = useState('Elige una respuesta.')
+  const [won, setWon] = useState(false)
+  const [wrongOption, setWrongOption] = useState<number | null>(null)
+  const [correctOption, setCorrectOption] = useState<number | null>(null)
+
+  const answer = (option: number) => {
+    if (won || correctOption !== null) return
+    if (option !== defaultTriviaQuestions[question].correct) {
+      playSfx('invalid')
+      setWrongOption(option)
+      window.setTimeout(() => setWrongOption(null), 380)
+      setMessage('Esa no es la respuesta. Revisa las opciones e intenta otra vez.')
+      return
+    }
+
+    setCorrectOption(option)
+    if (question === defaultTriviaQuestions.length - 1) {
+      playSfx('win')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setWon(true)
+        setMessage('¡Todas las respuestas son correctas!')
+        onWin()
+      }, 360)
+    } else {
+      playSfx('correct')
+      setMessage('¡Correcto! Vamos con la siguiente.')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setQuestion((value) => value + 1)
+      }, 380)
+    }
+  }
+
+  return (
+    <GameFrame onBack={onBack} subtitle={`Pregunta ${question + 1} de ${defaultTriviaQuestions.length}`} title="Trivia verde">
+      <div className="quiz-progress"><span><i className={`quiz-step-${question + 1}`} /></span><b>{question + 1}/{defaultTriviaQuestions.length}</b></div>
+      <div className="quiz-card anim-pop" key={question}>
+        <strong>{defaultTriviaQuestions[question].question}</strong>
+        <div>
+          {defaultTriviaQuestions[question].options.map((option, index) => (
             <button
-              aria-current={activeTab === tab.id ? 'page' : undefined}
-              className={activeTab === tab.id ? 'active' : ''}
-              key={tab.id}
-              onClick={() => navigate(tab.id)}
+              className={`${wrongOption === index ? 'option-wrong' : ''} ${correctOption === index ? 'option-correct' : ''}`}
+              disabled={won}
+              key={option}
+              onClick={() => answer(index)}
               type="button"
             >
-              {tab.id === 'misiones' && (completedMissions.some((mission) => !claimedMissions.includes(mission)) || (completedMissions.length === 3 && !rewardClaimed)) && <i className="nav-notification" />}
-              <span className="nav-icon">{tab.icon}</span>
-              <span>{tab.label}</span>
+              <span>{String.fromCharCode(65 + index)}</span>
+              {option}
             </button>
           ))}
-        </nav>
+        </div>
       </div>
-    </main>
+      <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
+    </GameFrame>
   )
+}
+
+export function NewsQuizExperience({
+  readArticles,
+  selectedArticleId,
+  onSelectArticle,
+  onBack,
+  onWin,
+}: {
+  readArticles: NewsArticle[]
+  selectedArticleId: string | null
+  onSelectArticle: (id: string) => void
+  onBack: () => void
+  onWin: () => void
+}) {
+  const activeArticle =
+    readArticles.find((article) => article.id === selectedArticleId) ??
+    readArticles.at(-1) ??
+    null
+
+  const [question, setQuestion] = useState(0)
+  const [message, setMessage] = useState('Responde según la noticia que leíste.')
+  const [won, setWon] = useState(false)
+  const [wrongOption, setWrongOption] = useState<number | null>(null)
+  const [correctOption, setCorrectOption] = useState<number | null>(null)
+
+  useEffect(() => {
+    setQuestion(0)
+    setWon(false)
+    setWrongOption(null)
+    setCorrectOption(null)
+    setMessage('Responde según la noticia que leíste.')
+  }, [activeArticle?.id])
+
+  if (!activeArticle) {
+    return (
+      <GameFrame
+        eyebrow="Misión · Comprensión lectora"
+        onBack={onBack}
+        subtitle="Primero lee una noticia en Aprende algo nuevo."
+        title="Demuestra tu conocimiento"
+      >
+        <p className="game-message">Aún no has leído ninguna noticia.</p>
+      </GameFrame>
+    )
+  }
+
+  const questionsList = activeArticle.questions
+
+  const answer = (option: number) => {
+    if (won || correctOption !== null) return
+    if (option !== questionsList[question].correct) {
+      playSfx('invalid')
+      setWrongOption(option)
+      window.setTimeout(() => setWrongOption(null), 380)
+      setMessage('Esa no es la respuesta. Recuerda lo que decía la noticia e intenta otra vez.')
+      return
+    }
+
+    setCorrectOption(option)
+    if (question === questionsList.length - 1) {
+      playSfx('win')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setWon(true)
+        setMessage('¡Misión completada! Ya puedes reclamar tus +30 hojas.')
+        onWin()
+      }, 360)
+    } else {
+      playSfx('correct')
+      setMessage('¡Correcto! Vamos con la siguiente.')
+      window.setTimeout(() => {
+        setCorrectOption(null)
+        setQuestion((value) => value + 1)
+      }, 380)
+    }
+  }
+
+  const progressPercent = Math.round(((question + 1) / questionsList.length) * 100)
+
+  return (
+    <GameFrame
+      eyebrow="Misión · Comprensión lectora"
+      onBack={onBack}
+      subtitle={`Pregunta ${question + 1} de ${questionsList.length}`}
+      title="Demuestra tu conocimiento"
+    >
+      <div className="trivia-source-box">
+        <span className="trivia-source-label">Noticia leída:</span>
+        <strong>{activeArticle.title}</strong>
+        {readArticles.length > 1 && (
+          <div className="trivia-article-pills">
+            {readArticles.map((art) => (
+              <button
+                className={art.id === activeArticle.id ? 'active' : ''}
+                key={art.id}
+                onClick={() => {
+                  playSfx('tap')
+                  onSelectArticle(art.id)
+                }}
+                type="button"
+              >
+                {art.shortTitle}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="quiz-progress">
+        <span>
+          <i style={{ width: `${progressPercent}%`, transition: 'width 0.3s ease' }} />
+        </span>
+        <b>{question + 1}/{questionsList.length}</b>
+      </div>
+
+      <div className="quiz-card anim-pop" key={`${activeArticle.id}-${question}`}>
+        <strong>{questionsList[question].question}</strong>
+        <div>
+          {questionsList[question].options.map((option, index) => (
+            <button
+              className={`${wrongOption === index ? 'option-wrong' : ''} ${correctOption === index ? 'option-correct' : ''}`}
+              disabled={won}
+              key={option}
+              onClick={() => answer(index)}
+              type="button"
+            >
+              <span>{String.fromCharCode(65 + index)}</span>
+              {option}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className={won ? 'game-message success' : 'game-message'}>{message}</p>
+      {won && (
+        <button className="retry-game-btn" onClick={onBack} type="button">
+          Volver a Misiones para reclamar
+        </button>
+      )}
+    </GameFrame>
+  )
+}
+
+export default function GameExperience({ game, onBack, onWin }: GameProps) {
+  if (game === 'match') return <MatchGame onBack={onBack} onWin={onWin} />
+  if (game === 'puzzle') return <PuzzleGame onBack={onBack} onWin={onWin} />
+  if (game === 'recycle') return <RecycleGame onBack={onBack} onWin={onWin} />
+  return <TriviaGame onBack={onBack} onWin={onWin} />
 }
