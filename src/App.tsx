@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import GameExperience, { NewsQuizExperience, type GameId } from './GameExperiences'
 import ValparaisoMap from './ValparaisoMap'
 import { newsArticles } from './newsData'
+import { playSfx, setAmbientEnabled, setSfxEnabled, unlockAudio, type SfxType } from './soundEffects'
 
 type Tab = 'perfil' | 'juegos' | 'inicio' | 'misiones' | 'tienda'
 type PanelView = 'main' | 'extras' | 'map' | 'news' | 'settings' | 'news-quiz'
@@ -158,12 +159,17 @@ function HouseScene({
     { id: 'bag-2', type: 'bag', className: 'trash bag bag-two', label: 'Bolsa pequeña' },
   ]
 
-  const cleanItem = (id: string) => {
+  const cleanItem = (id: string, type: string) => {
     if (cleaned.includes(id)) return
     const nextCleaned = [...cleaned, id]
     setCleaned(nextCleaned)
     onClean()
-    if (nextCleaned.length === trash.length) onComplete()
+    if (nextCleaned.length === trash.length) {
+      playSfx('win')
+      onComplete()
+    } else {
+      playSfx(`trash-${type}` as SfxType)
+    }
   }
 
   return (
@@ -192,9 +198,9 @@ function HouseScene({
       <div className={`house ${houseColor || ''}`}>
         <div className="chimney" />
         <div className="roof" />
-        {purchased.includes('gato') && <span className="roof-cat cat-black"><i /><i /><b /><em /></span>}
-        {purchased.includes('gato-naranjo') && <span className="yard-cat cat-orange"><i /><i /><b /><em /></span>}
-        {purchased.includes('gato-blanco') && <span className="yard-cat cat-white"><i /><i /><b /><em /></span>}
+        {purchased.includes('gato') && <span className="roof-cat cat-black" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
+        {purchased.includes('gato-naranjo') && <span className="yard-cat cat-orange" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
+        {purchased.includes('gato-blanco') && <span className="yard-cat cat-white" onClick={() => playSfx('cat')}><i /><i /><b /><em /></span>}
         <div className="house-body">
           <span className="wall-stain wall-stain-one" />
           <span className="wall-stain wall-stain-two" />
@@ -229,7 +235,7 @@ function HouseScene({
           aria-label={`Recoger ${item.label}`}
           className={`${item.className} ${cleaned.includes(item.id) ? 'is-cleaned' : ''}`}
           key={item.id}
-          onClick={() => cleanItem(item.id)}
+          onClick={() => cleanItem(item.id, item.type)}
           type="button"
         >
           <span className="trash-spark">+</span>
@@ -280,6 +286,11 @@ function FeaturePanel({
   selectedNewsId,
   onReadNews,
   onSelectNewsForQuiz,
+  sound,
+  onToggleSound,
+  music,
+  onToggleMusic,
+  onResetProgress,
 }: {
   tab: Exclude<Tab, 'inicio'>
   initialView: PanelView
@@ -301,6 +312,11 @@ function FeaturePanel({
   selectedNewsId: string | null
   onReadNews: (id: string) => void
   onSelectNewsForQuiz: (id: string) => void
+  sound: boolean
+  onToggleSound: () => void
+  music: boolean
+  onToggleMusic: () => void
+  onResetProgress: () => void
 }) {
   const data = panelData[tab]
   const [view, setView] = useState<PanelView>(initialView)
@@ -313,8 +329,6 @@ function FeaturePanel({
       return {}
     }
   })
-  const [sound, setSound] = useState(true)
-  const [music, setMusic] = useState(true)
   const [notifications, setNotifications] = useState(false)
 
   const readArticlesList = newsArticles.filter((article) => readNewsIds.includes(article.id))
@@ -380,6 +394,7 @@ function FeaturePanel({
   ]
 
   const goBack = () => {
+    playSfx('tap')
     if (view === 'news' && readingNewsId) {
       setReadingNewsId(null)
       return
@@ -442,16 +457,16 @@ function FeaturePanel({
     return (
       <section className="feature-panel profile-detail" aria-live="polite">
         <button aria-label="Volver" className="back-panel" onClick={goBack} type="button">←</button>
-        <button aria-label="Cerrar" className="close-panel" onClick={onClose} type="button">×</button>
+        <button aria-label="Cerrar" className="close-panel" onClick={() => { playSfx('tap'); onClose() }} type="button">×</button>
         {view === 'extras' && (
           <>
             <span className="panel-eyebrow">Herramientas para valparaiso</span>
             <strong>&nbsp;&nbsp;</strong>
             <p>Revisa tu impacto y descubre nuevas formas de cuidar tu entorno.</p>
             <div className="profile-menu">
-              <button onClick={() => setView('map')} type="button"><span className="menu-art map-art" /><span><strong>Mapa</strong><small>Lugares limpios cercanos</small></span><b>→</b></button>
-              <button onClick={() => setView('news')} type="button"><span className="menu-art news-art" /><span><strong>Noticias</strong><small>Actualidad ambiental ({readNewsIds.length}/{newsArticles.length})</small></span><b>→</b></button>
-              <button onClick={() => setView('settings')} type="button"><span className="menu-art settings-art" /><span><strong>Ajustes</strong><small>Sonido y preferencias</small></span><b>→</b></button>
+              <button onClick={() => { playSfx('tap'); setView('map') }} type="button"><span className="menu-art map-art" /><span><strong>Mapa</strong><small>Lugares limpios cercanos</small></span><b>→</b></button>
+              <button onClick={() => { playSfx('tap'); setView('news') }} type="button"><span className="menu-art news-art" /><span><strong>Noticias</strong><small>Actualidad ambiental ({readNewsIds.length}/{newsArticles.length})</small></span><b>→</b></button>
+              <button onClick={() => { playSfx('tap'); setView('settings') }} type="button"><span className="menu-art settings-art" /><span><strong>Ajustes</strong><small>Sonido y preferencias</small></span><b>→</b></button>
             </div>
           </>
         )}
@@ -483,6 +498,7 @@ function FeaturePanel({
                       <button
                         className="read-news-btn"
                         onClick={() => {
+                          playSfx('tap')
                           setReadingNewsId(article.id)
                           onReadNews(article.id)
                         }}
@@ -494,6 +510,7 @@ function FeaturePanel({
                         <button
                           className="quiz-from-news-btn"
                           onClick={() => {
+                            playSfx('tap')
                             onSelectNewsForQuiz(article.id)
                             onNavigate('misiones', 'news-quiz')
                           }}
@@ -524,6 +541,7 @@ function FeaturePanel({
                 <button
                   className="primary-quiz-btn"
                   onClick={() => {
+                    playSfx('tap')
                     onSelectNewsForQuiz(currentArticle.id)
                     onNavigate('misiones', 'news-quiz')
                   }}
@@ -548,9 +566,13 @@ function FeaturePanel({
             <strong>Tu experiencia</strong>
             <p>Configura el juego a tu manera.</p>
             <div className="settings-list">
-              <button onClick={() => setSound(!sound)} type="button"><span>Sonidos del juego<small>Efectos y recompensas</small></span><i className={sound ? 'toggle on' : 'toggle'} /></button>
-              <button onClick={() => setMusic(!music)} type="button"><span>Música ambiental<small>Sonidos de la naturaleza</small></span><i className={music ? 'toggle on' : 'toggle'} /></button>
-              <button onClick={() => setNotifications(!notifications)} type="button"><span>Recordatorios<small>Misiones y racha diaria</small></span><i className={notifications ? 'toggle on' : 'toggle'} /></button>
+              <button onClick={onToggleSound} type="button"><span>Sonidos del juego<small>Efectos y recompensas</small></span><i className={sound ? 'toggle on' : 'toggle'} /></button>
+              <button onClick={onToggleMusic} type="button"><span>Música ambiental<small>Sonidos de la naturaleza</small></span><i className={music ? 'toggle on' : 'toggle'} /></button>
+              <button onClick={() => { playSfx('tap'); setNotifications(!notifications) }} type="button"><span>Recordatorios<small>Misiones y racha diaria</small></span><i className={notifications ? 'toggle on' : 'toggle'} /></button>
+              <button onClick={onResetProgress} type="button">
+                <span><strong style={{ color: '#c0392b' }}>Reiniciar progreso</strong><small>Volver al inicio y limpiar misiones</small></span>
+                <b>↺</b>
+              </button>
             </div>
           </>
         )}
@@ -560,7 +582,7 @@ function FeaturePanel({
 
   return (
     <section className={`feature-panel panel-${tab}`} aria-live="polite">
-      <button aria-label="Volver al inicio" className="close-panel" onClick={onClose} type="button">×</button>
+      <button aria-label="Volver al inicio" className="close-panel" onClick={() => { playSfx('tap'); onClose() }} type="button">×</button>
       <span className="panel-eyebrow">{data.eyebrow}</span>
       <strong>{data.title}</strong>
       <p>{data.description}</p>
@@ -585,7 +607,10 @@ function FeaturePanel({
               className="reward-card game-card"
               disabled={!getGameStatus(item.id).available}
               key={item.title}
-              onClick={() => setActiveGame(item.id)}
+              onClick={() => {
+                playSfx('tap')
+                setActiveGame(item.id)
+              }}
               type="button"
             >
               <span className="item-number">{item.icon}</span>
@@ -643,7 +668,7 @@ function FeaturePanel({
           })}
         </div>
       )}
-      {tab === 'perfil' && <button className="panel-action" onClick={() => setView('extras')} type="button">Ver mis logros<span>→</span></button>}
+      {tab === 'perfil' && <button className="panel-action" onClick={() => { playSfx('tap'); setView('extras') }} type="button">Ver mis logros<span>→</span></button>}
     </section>
   )
 }
@@ -659,6 +684,17 @@ export default function App() {
   const [purchased, setPurchased] = useState<string[]>([])
   const [readNewsIds, setReadNewsIds] = useState<string[]>([])
   const [selectedNewsId, setSelectedNewsId] = useState<string | null>(null)
+  const [sound, setSound] = useState(true)
+  const [music, setMusic] = useState(true)
+  const [resetCount, setResetCount] = useState(0)
+
+  useEffect(() => {
+    setSfxEnabled(sound)
+  }, [sound])
+
+  useEffect(() => {
+    setAmbientEnabled(music)
+  }, [music])
 
   const completeMission = (title: string, _reward: number) => {
     if (completedMissions.includes(title)) return
@@ -667,11 +703,13 @@ export default function App() {
 
   const claimMission = (title: string, reward: number) => {
     if (!completedMissions.includes(title) || claimedMissions.includes(title)) return
+    playSfx('win')
     setClaimedMissions((missions) => [...missions, title])
     setLeaves((value) => value + reward)
   }
 
   const navigate = (tab: Tab, view: PanelView = 'main') => {
+    playSfx('tap')
     setPanelView(view)
     setActiveTab(tab)
   }
@@ -684,7 +722,10 @@ export default function App() {
 
   const purchase = (id: string, cost: number, currency: 'leaves' | 'water') => {
     if (purchased.includes(id)) {
-      if (id.startsWith('color-')) setPurchased((items) => [...items.filter((item) => item !== id), id])
+      if (id.startsWith('color-')) {
+        playSfx('buy')
+        setPurchased((items) => [...items.filter((item) => item !== id), id])
+      }
       return
     }
     if (currency === 'leaves') {
@@ -694,11 +735,28 @@ export default function App() {
       if (water < cost) return
       setWater((value) => value - cost)
     }
+    playSfx(id.startsWith('gato') ? 'cat' : 'buy')
     setPurchased((items) => [...items, id])
   }
 
+  const resetAllProgress = () => {
+    playSfx('tap')
+    localStorage.removeItem('eco-game-runs')
+    setLeaves(1240)
+    setWater(36)
+    setCompletedMissions([])
+    setClaimedMissions([])
+    setRewardClaimed(false)
+    setPurchased([])
+    setReadNewsIds([])
+    setSelectedNewsId(null)
+    setResetCount((count) => count + 1)
+    setPanelView('main')
+    setActiveTab('inicio')
+  }
+
   return (
-    <main className="app-shell">
+    <main className="app-shell" onPointerDown={unlockAudio}>
       <div className="game">
         <header className="topbar">
           <div className="brand" aria-label="Ecoaventura">
@@ -710,12 +768,12 @@ export default function App() {
             <div className="currency leaf-currency" title="Hojas">
               <LeafIcon />
               <strong>{leaves.toLocaleString('es-ES')}</strong>
-              <button aria-label="Conseguir más hojas" type="button">+</button>
+              <button aria-label="Conseguir más hojas" onClick={() => playSfx('tap')} type="button">+</button>
             </div>
             <div className="currency water-currency" title="Gotas de agua">
               <DropIcon />
               <strong>{water}</strong>
-              <button aria-label="Conseguir más agua" type="button">+</button>
+              <button aria-label="Conseguir más agua" onClick={() => playSfx('tap')} type="button">+</button>
             </div>
           </div>
 
@@ -734,6 +792,7 @@ export default function App() {
         </div>
 
         <HouseScene
+          key={resetCount}
           onClean={() => setLeaves((value) => value + 5)}
           onComplete={() => completeMission('Limpia el jardín', 40)}
           purchased={purchased}
@@ -747,9 +806,11 @@ export default function App() {
             initialView={panelView}
             key={`${activeTab}-${panelView}`}
             leaves={leaves}
+            music={music}
             onAddLeaves={(amount) => setLeaves((value) => value + amount)}
             onClaimReward={() => {
               if (completedMissions.length === 3 && !rewardClaimed) {
+                playSfx('win')
                 setWater((value) => value + 100)
                 setRewardClaimed(true)
               }
@@ -758,12 +819,26 @@ export default function App() {
             onNavigate={navigate}
             onPurchase={purchase}
             onReadNews={handleReadNews}
+            onResetProgress={resetAllProgress}
             onSelectNewsForQuiz={(id) => setSelectedNewsId(id)}
+            onToggleMusic={() => {
+              playSfx('tap')
+              setMusic((value) => !value)
+            }}
+            onToggleSound={() => {
+              const next = !sound
+              setSound(next)
+              if (next) {
+                setSfxEnabled(true)
+                playSfx('correct')
+              }
+            }}
             onWaterReward={(amount) => setWater((value) => value + amount)}
             purchased={purchased}
             readNewsIds={readNewsIds}
             rewardClaimed={rewardClaimed}
             selectedNewsId={selectedNewsId}
+            sound={sound}
             tab={activeTab}
             water={water}
           />
